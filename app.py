@@ -566,7 +566,7 @@ def info_view(snapshot, *, count_shared_wins=False):
                 description += f', {record["sharedWins"]} shared championships'
             st.markdown(f'<div class="list-row"><strong>{name_label(record["player"], snapshot)}</strong><span class="trophy-row row-value" role="img" aria-label="{esc(description)}">{trophies}</span></div>', unsafe_allow_html=True)
         st.caption("Half trophies mark shared championships. Nicholas and Joseph shared the first MBCC."
-                   if count_shared_wins else "Ties don’t count.")
+                   if count_shared_wins else "Ties aren't wins.")
     with card("about_data"):
         st.subheader("About the data")
         st.write("The app refreshes every minute while open. Standings and history retain their spreadsheet calculations.")
