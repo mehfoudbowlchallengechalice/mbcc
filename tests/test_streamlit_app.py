@@ -21,6 +21,26 @@ if AVAILABLE:
 
 @unittest.skipUnless(AVAILABLE, "Install requirements.txt to run Streamlit interaction checks")
 class StreamlitModuleReloadTests(unittest.TestCase):
+    def test_stale_championship_helper_is_reloaded_before_info_renders(self):
+        st.cache_data.clear()
+        try:
+            live = data.read_demo()
+            live.update(isDemo=False, gamesSource="live_scores_and_games", group="default", keywordRouting=True)
+            # The earlier module still has all group helpers, but accepts no tie option.
+            def legacy_championships(snapshot):
+                return []
+            data.championships = legacy_championships
+            with patch("urllib.request.OpenerDirector.open", side_effect=lambda *args, **kwargs: io.BytesIO(json.dumps(live).encode())):
+                app = AppTest.from_file(str(Path(__file__).resolve().parents[1] / "app.py"), default_timeout=15).run()
+                self.assertFalse(app.exception)
+                app.radio(key="primary_nav_value").set_value("Info").run()
+                self.assertEqual([error.message for error in app.exception], [])
+                self.assertIn("The trophy cabinet", [heading.value for heading in app.subheader])
+                self.assertIn("Ties don’t count.", [caption.value for caption in app.caption])
+        finally:
+            importlib.reload(data)
+            st.cache_data.clear()
+
     def test_stale_data_module_is_reloaded_before_settings_render(self):
         st.cache_data.clear()
         try:
@@ -40,6 +60,19 @@ class StreamlitModuleReloadTests(unittest.TestCase):
             self.assertIsInstance(data.GROUP_LABELS, dict)
             self.assertTrue(callable(data.normalize_keyword))
             self.assertEqual(data.KEYWORD_HEADER, "X-MBCC-Keyword")
+        finally:
+            importlib.reload(data)
+            st.cache_data.clear()
+
+    def test_missing_championship_update_displays_recovery_steps_before_rendering(self):
+        st.cache_data.clear()
+        try:
+            data.championships = lambda snapshot: []
+            with patch("importlib.reload", return_value=data):
+                app = AppTest.from_file(str(Path(__file__).resolve().parents[1] / "app.py"), default_timeout=15).run()
+            self.assertFalse(app.exception)
+            self.assertIn("Publish app.py and web_app/data.py from the same commit", app.error[0].value)
+            self.assertFalse(app.text_input)
         finally:
             importlib.reload(data)
             st.cache_data.clear()

@@ -5,6 +5,7 @@ Data: the same fixed, live snapshot API as iPhone.
 """
 import html
 import importlib
+import inspect
 import json
 import os
 from datetime import date
@@ -50,6 +51,10 @@ def ensure_data_helpers():
     global data
 
     def ready():
+        try:
+            inspect.signature(getattr(data, "championships", None)).bind(None, count_shared_wins=False)
+        except (TypeError, ValueError):
+            return False
         return (isinstance(getattr(data, "GROUP_LABELS", None), dict)
                 and getattr(data, "KEYWORD_HEADER", None) == "X-MBCC-Keyword"
                 and callable(getattr(data, "normalize_keyword", None))
