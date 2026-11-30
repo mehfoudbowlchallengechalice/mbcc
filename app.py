@@ -425,7 +425,7 @@ def bracket_games_view(snapshot):
 
 
 def standings_view(snapshot):
-    st.subheader("The race for the chalice")
+    st.subheader("The race/run/walk/crawl for the trophy")
     completed = sum(data.is_final(game) for game in snapshot["games"])
     st.caption(f'{len(snapshot["players"])} players · {completed} of {len(snapshot["games"])} games complete')
     margin = st.radio("Leaderboard", ["Correct picks", "Point difference"], horizontal=True, key="standings_metric", label_visibility="collapsed") == "Point difference"
@@ -448,7 +448,7 @@ def chart_theme(chart):
 
 
 def season_view(snapshot):
-    st.subheader("How the season unfolds")
+    st.subheader("CHARTS!!")
     selected = player_filter(snapshot, "season_players")
     viewer = data.viewer_player(snapshot)
     labels = {player: data.display_name(player) for player in snapshot["players"]}
@@ -513,7 +513,7 @@ def season_view(snapshot):
 
 
 def history_view(snapshot):
-    st.subheader("A tradition worth keeping")
+    st.subheader("Summaries going back over a decade")
     st.caption("Mehfoud Bowl Challenge Chalice")
     with card("history_filters"):
         players = ["All Players"] + sorted({row["player"] for row in snapshot["history"] + snapshot["careers"]})
@@ -542,7 +542,7 @@ def history_view(snapshot):
 def info_view(snapshot, *, count_shared_wins=False):
     with card("info_intro"):
         st.markdown(f'<div class="info-trophy">{TROPHY}</div>', unsafe_allow_html=True)
-        st.subheader("One chalice. All the bragging rights.")
+        st.subheader("Decision making at its finest, with a name as good as it should be: MBCC")
         st.write("Pick the most games correctly to win. Root for your teams to win big—or lose by as little as possible—to build your point difference.")
     st.subheader("Tiebreakers")
     st.caption("In order, to decide first versus second")
