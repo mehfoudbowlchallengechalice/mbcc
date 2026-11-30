@@ -172,6 +172,28 @@ class StreamlitAppTests(unittest.TestCase):
     def playoff_users(self):
         return self.app.dataframe[0].value.iloc[:, 0].tolist() if self.app.dataframe else []
 
+    def test_player_filters_preserve_selections_without_duplicate_state_warnings(self):
+        for key in ("season_players", "game_players"):
+            with self.subTest(key=key), patch("streamlit.elements.lib.policies._shown_default_value_warning", False):
+                if key == "season_players":
+                    self.page("Season")
+                else:
+                    self.page("Live")
+                    game = data.filtered_games(self.snapshot["games"], "All")[0]
+                    self.app.button(key="game_" + game["id"]).click().run()
+                self.assert_clean()
+                self.assertEqual(self.app.multiselect(key=key).value, self.snapshot["players"])
+                selected = self.snapshot["players"][:1]
+                self.app.multiselect(key=key).set_value(selected).run()
+                self.assert_clean()
+                self.assertEqual(self.app.multiselect(key=key).value, selected)
+                self.assertFalse(any("default value" in item.value for item in self.app.warning))
+                self.app.multiselect(key=key).set_value([]).run()
+                self.app.run()
+                self.assert_clean()
+                self.assertEqual(self.app.multiselect(key=key).value, [])
+                self.assertFalse(any("default value" in item.value for item in self.app.warning))
+
     def test_keyword_is_masked_and_hints_do_not_list_accepted_values(self):
         from streamlit.proto.TextInput_pb2 import TextInput
         field = self.app.text_input(key="group_keyword")

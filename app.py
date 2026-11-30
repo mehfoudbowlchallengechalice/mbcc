@@ -248,9 +248,11 @@ def game_card(game, viewer=None):
 
 def player_filter(snapshot, key):
     players = snapshot["players"]
-    if key in st.session_state:
-        st.session_state[key] = [name for name in st.session_state[key] if name in players]
-    return st.multiselect("Players", players, default=players, key=key, format_func=data.display_name)
+    selected = st.session_state.get(key, players)
+    valid = [name for name in selected if name in players]
+    if key not in st.session_state or valid != selected:
+        st.session_state[key] = valid
+    return st.multiselect("Players", players, key=key, format_func=data.display_name)
 
 
 def game_view(snapshot, identifier):
