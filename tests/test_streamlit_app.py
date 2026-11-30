@@ -21,6 +21,51 @@ if AVAILABLE:
 
 @unittest.skipUnless(AVAILABLE, "Install requirements.txt to run Streamlit interaction checks")
 class StreamlitModuleReloadTests(unittest.TestCase):
+    def test_stale_playoff_module_is_reloaded_before_bracket_renders(self):
+        st.cache_data.clear()
+        try:
+            playoffs.__dict__.pop("advancement_paths_html", None)
+            live = playoff_fixture(data.read_demo())
+            live.update(isDemo=False, gamesSource="live_scores_and_games", group="default", keywordRouting=True)
+            with patch("web_app.data.fetch_api", return_value=live):
+                app = AppTest.from_file(str(Path(__file__).resolve().parents[1] / "app.py"), default_timeout=15).run()
+                self.assertEqual([error.message for error in app.exception], [])
+                app.radio(key="primary_nav_value").set_value("Bracket").run()
+                self.assertEqual([error.message for error in app.exception], [])
+                markup = "\n".join(item.value for item in app.markdown)
+                self.assertIn('aria-label="Playoff advancement paths"', markup)
+                self.assertEqual(markup.count('<article class="bracket-game">'), 11)
+            self.assertTrue(callable(playoffs.advancement_paths_html))
+        finally:
+            importlib.reload(playoffs)
+            st.cache_data.clear()
+
+    def test_incomplete_playoff_source_displays_recovery_steps_without_crashing(self):
+        st.cache_data.clear()
+        try:
+            playoffs.__dict__.pop("advancement_paths_html", None)
+            with patch("importlib.reload", return_value=playoffs):
+                app = AppTest.from_file(str(Path(__file__).resolve().parents[1] / "app.py"), default_timeout=15).run()
+            self.assertEqual([error.message for error in app.exception], [])
+            self.assertIn("Publish app.py and web_app/playoffs.py from the same commit", app.error[0].value)
+            self.assertFalse(app.text_input)
+        finally:
+            importlib.reload(playoffs)
+            st.cache_data.clear()
+
+    def test_failed_playoff_reload_displays_recovery_steps_without_crashing(self):
+        st.cache_data.clear()
+        try:
+            playoffs.__dict__.pop("advancement_paths_html", None)
+            with patch("importlib.reload", side_effect=ImportError("Incomplete source update")):
+                app = AppTest.from_file(str(Path(__file__).resolve().parents[1] / "app.py"), default_timeout=15).run()
+            self.assertEqual([error.message for error in app.exception], [])
+            self.assertIn("Publish app.py and web_app/playoffs.py from the same commit", app.error[0].value)
+            self.assertFalse(app.text_input)
+        finally:
+            importlib.reload(playoffs)
+            st.cache_data.clear()
+
     def test_stale_championship_helper_is_reloaded_before_info_renders(self):
         st.cache_data.clear()
         try:

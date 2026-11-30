@@ -15,8 +15,7 @@ import altair as alt
 import pandas as pd
 import streamlit as st
 
-from web_app import data
-from web_app.playoffs import advancement_paths_html, playoff_games, playoff_standings
+from web_app import data, playoffs
 
 ROOT = Path(__file__).resolve().parent
 PAGES = ["Live", "Standings", "Bracket", "Season", "History", "Info"]
@@ -69,6 +68,26 @@ def ensure_data_helpers():
     data = importlib.reload(data)
     if not ready():
         st.error("The app update is incomplete. Publish app.py and web_app/data.py from the same commit, then reboot the Streamlit app from Manage app.")
+        st.stop()
+
+
+def ensure_playoff_helpers():
+    """Recover a cached playoff module before calling newly deployed helpers."""
+    global playoffs
+
+    def ready():
+        return all(callable(getattr(playoffs, name, None)) for name in
+                   ("advancement_paths_html", "playoff_games", "playoff_standings"))
+
+    if ready():
+        return
+    importlib.invalidate_caches()
+    try:
+        playoffs = importlib.reload(playoffs)
+    except ImportError:
+        pass
+    if not ready():
+        st.error("The bracket update is incomplete. Publish app.py and web_app/playoffs.py from the same commit, then reboot the Streamlit app from Manage app.")
         st.stop()
 
 
@@ -334,7 +353,7 @@ def bracket_view(snapshot, *, users_loaded):
                    else "Couldn’t load all-time playoff standings from the history spreadsheet.")
         if not snapshot.get("playoffStandings"):
             return
-    rows = playoff_standings(snapshot)
+    rows = playoffs.playoff_standings(snapshot)
     if not rows:
         if users_loaded is None:
             st.info("The iPhone backend has not supplied playoff history. Deploy the updated backend to load it.")
@@ -371,10 +390,10 @@ def bracket_games_view(snapshot):
     st.caption(snapshot["season"])
     st.subheader("12-team playoff path")
     st.caption("Follow the lines from each game to its next matchup. Seeds 1–4 enter in the quarterfinals.")
-    st.markdown(advancement_paths_html(), unsafe_allow_html=True)
+    st.markdown(playoffs.advancement_paths_html(), unsafe_allow_html=True)
     st.caption("Swipe or scroll sideways to follow the path to the title. These are seed paths; confirmed opponents and bowl assignments appear in the scheduled games below.")
     st.subheader("Scheduled playoff games")
-    rounds = playoff_games(snapshot)
+    rounds = playoffs.playoff_games(snapshot)
     games = [game for _, entries in rounds for game in entries]
     if not games:
         st.info("The playoff bracket isn’t available yet. Games will appear here when the schedule includes playoff rounds.")
@@ -617,6 +636,7 @@ def current_screen(keyword=""):
 def main():
     st.set_page_config(page_title="MBCC", page_icon="🏆", layout="centered", initial_sidebar_state="collapsed")
     ensure_data_helpers()
+    ensure_playoff_helpers()
     st.markdown('<style>' + (ROOT / "web_app/styles.css").read_text() + '</style>', unsafe_allow_html=True)
     keyword = settings()
     with st.container(key="primary_nav"):
