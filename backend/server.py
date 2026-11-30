@@ -15,10 +15,14 @@ from wsgiref.simple_server import make_server
 
 from backend.sheets_adapter import WORKSHEETS, build_snapshot, playoff_history_standings
 from backend.groups import GroupError, combine_snapshots, resolve_selection, player_token
+from backend.rate_limit import RateLimiter
 
 logger = logging.getLogger("mbcc")
 _lock = threading.Lock()
 _cache = {}
+_feed_lock = threading.Lock()
+_feed_cache = {}
+_rate_limiter = RateLimiter.from_environment()
 HISTORY_WORKSHEETS = {"basic_history", "agg_history", "season_history"}
 OPTIONAL_WORKSHEETS = ("live_scores_and_games",)
 UPDATE_WORKSHEETS = ("todays_update",)
@@ -156,12 +160,65 @@ def snapshot_bytes(group="default"):
         return cached(group)
 
 
+def game_feed_bytes(game_id):
+    """Relay ESPN data only for games already in the main workbook; never write Sheets."""
+    permitted = {str(game.get("espnID")) for game in json.loads(snapshot_bytes()).get("games", [])
+                 if game.get("espnID")}
+    if game_id not in permitted:
+        raise LookupError("Game is not in the main schedule")
+    with _feed_lock:
+        entry = _feed_cache.get(game_id)
+        if entry is not None and time.monotonic() < entry[0]:
+            return entry[1]
+        request = Request("https://site.api.espn.com/apis/site/v2/sports/football/college-football/summary?event=" + game_id,
+                          headers={"Accept": "application/json"})
+        with urlopen(request, timeout=15) as response:
+            raw = response.read(2 * 1024 * 1024 + 1)
+        if len(raw) > 2 * 1024 * 1024:
+            raise ValueError("ESPN response exceeds the size limit")
+        payload = json.loads(raw)
+        header = payload.get("header", {})
+        competitions = header.get("competitions")
+        if str(header.get("id")) != game_id or not isinstance(competitions, list) or len(competitions) != 1:
+            raise ValueError("ESPN returned an unexpected game")
+        # The updater needs these fields only, not news, odds or play-by-play.
+        body = json.dumps({"header": header, "gameInfo": payload.get("gameInfo", {})}, allow_nan=False).encode()
+        if len(_feed_cache) >= 128:
+            _feed_cache.pop(next(iter(_feed_cache)))
+        _feed_cache[game_id] = (time.monotonic() + 60, body)
+        return body
+
+
 def application(environ, start_response):
     status = "200 OK"
-    if environ.get("REQUEST_METHOD") not in {"GET", "HEAD"}:
+    retry_after = 0
+    path = environ.get("PATH_INFO", "")
+    feed_request = path.startswith("/api/game-feed/")
+    if (path == "/api/snapshot" or feed_request) and environ.get("REQUEST_METHOD") in {"GET", "HEAD"}:
+        retry_after = _rate_limiter.retry_after()
+    if retry_after:
+        status, body = "429 Too Many Requests", b'{"error":"Too many requests. Please try again shortly."}'
+    elif environ.get("REQUEST_METHOD") not in {"GET", "HEAD"}:
         status, body = "405 Method Not Allowed", b'{"error":"Read-only API"}'
     elif environ.get("PATH_INFO") == "/health":
         body = b'{"status":"ok"}'
+    elif feed_request:
+        game_id = path[len("/api/game-feed/"):]
+        if not (8 <= len(game_id) <= 12 and game_id.isascii() and game_id.isdecimal()):
+            status, body = "400 Bad Request", b'{"error":"A numeric ESPN game ID is required"}'
+        else:
+            try:
+                body = game_feed_bytes(game_id)
+            except LookupError:
+                status, body = "404 Not Found", b'{"error":"Game is not in the main schedule"}'
+            except Exception as exc:
+                code = getattr(exc, "code", None)
+                logger.error("ESPN feed load failed for %s (%s%s)", game_id, type(exc).__name__,
+                             f": {code}" if isinstance(code, int) else "")
+                error = {"error": "ESPN feed is temporarily unavailable"}
+                if isinstance(code, int):
+                    error["upstreamStatus"] = code
+                status, body = "502 Bad Gateway", json.dumps(error).encode()
     elif environ.get("PATH_INFO") == "/api/snapshot":
         # Base64 keeps arbitrary UTF-8 entries out of URLs and makes the header
         # safe for HTTP transports. Never log or return the submitted value.
@@ -194,6 +251,8 @@ def application(environ, start_response):
                ("Content-Length", str(len(body))), ("Cache-Control", "no-store"),
                ("X-Content-Type-Options", "nosniff")]
     headers.append(("Vary", "X-MBCC-Keyword"))
+    if retry_after:
+        headers.append(("Retry-After", str(retry_after)))
     if status.startswith("405"):
         headers.append(("Allow", "GET, HEAD"))
     start_response(status, headers)

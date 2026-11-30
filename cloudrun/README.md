@@ -16,10 +16,116 @@ API URL can read the fields returned by `/api/snapshot`. The service account get
 Viewer access to the challenge workbook, with no project-level data roles
 and no downloadable service-account keys. Streamlit remains separate.
 
+## Rate limits and email alerts
+
+The API admits at most **30 data requests in a rolling 60-second window**,
+shared by public readers, all keywords, both apps, and direct API callers.
+`GET` and `HEAD` calls to `/api/snapshot` and `/api/game-feed/<ESPN-ID>` count, including cached responses
+and failed data loads. Excess calls return `429 Too Many Requests` and a
+`Retry-After` header before keyword resolution or spreadsheet access.
+`/health` stays available. The setting is `MBCC_RATE_LIMIT_PER_MINUTE: "30"`
+in `env.yaml`. Client refreshes normally run once a minute; opening the app,
+changing keywords, and manual refreshes also use the shared allowance.
+
+The limiter is in memory and shared by the eight threads in the single
+Gunicorn worker. Deployments and restarts reset it. Keep `workers = 1` and
+the current one-instance deployment; multiple workers, overlapping revisions,
+or additional instances each have their own counters. A strict cross-instance
+quota would require shared storage or enforcement in front of Cloud Run.
+Rejected requests still reach Cloud Run, so this is not a spending cap or
+protection against a large distributed denial-of-service attack.
+
+## Test ESPN access from Cloud Run
+
+Cloud Shell returned HTTP 200 for ESPN game `401874420` on November 30, 2026;
+Apps Script returned HTTP 403. This does not establish access from Cloud Run.
+The owner subsequently tested the deployed Cloud Run endpoint on November 30
+and received HTTP 200 with the correct `401874420` game data. The remaining
+check is Apps Script reaching that endpoint and updating the main sheet.
+The prepared backend adds a read-only `/api/game-feed/<ESPN-ID>` endpoint to test
+that environment and, if successful, supply the existing Apps Script parser.
+It accepts only numeric IDs already present in the main spreadsheet's game list,
+uses a fixed ESPN host/path, validates the returned game ID and competition,
+limits responses to 2 MiB with a 15-second timeout, and caches successful results
+for 60 seconds. It returns only the header and game information needed by the
+updater. Spreadsheet access remains read-only; the subgroup stays manual.
+
+1. Upload the current `mbcc-cloudrun.zip` to Cloud Shell and deploy using the
+   existing steps below.
+2. Test the actual deployed service:
+
+   ```sh
+   curl -sS --max-time 45 -w '\nHTTP %{http_code}\n' \
+     'https://mbcc-api-jarvycxodq-ue.a.run.app/api/game-feed/401874420'
+   ```
+
+3. Continue only if the response is HTTP 200 with `header.id` equal to
+   `401874420`. A 502 with `upstreamStatus: 403` means ESPN rejected Cloud Run
+   too. A 404 can mean the update is not deployed or the game ID is absent
+   from the main workbook. A 429 means the shared allowance is exhausted;
+   observe `Retry-After` before retrying.
+4. Copy the new `sheets/LiveScores.gs` into the main sheet's Apps Script project.
+   Set `MBCC.relayEndpoint` to
+   `https://mbcc-api-jarvycxodq-ue.a.run.app/api/game-feed/`, save, and run
+   `checkMBCCESPNConnection`. Its report must show `via: "Cloud Run"` and
+   `httpStatus: 200` before running a manual `refreshMBCCLiveScores`.
+5. Inspect the spreadsheet and refresh log. Only then run
+   `startMBCCLiveUpdates` to resume the timer. The owner has chosen to keep
+   `maxGamesPerRefresh: 1`. Through December 4, 12-hour cycles cover all eligible
+   games one at a time with five-minute spacing, then stop until the next cycle.
+   At December 5 midnight Eastern, the normal five-minute dispatcher resumes,
+   checking one eligible game per run with two-hour pregame eligibility.
+
+`relayEndpoint` now defaults to the deployed endpoint verified by the owner.
+Run the Apps Script diagnostic before resuming its timer. The backend does not fetch ESPN during ordinary
+app snapshot reads; the relay is invoked only by its dedicated endpoint.
+
+## Rate-limit email setup
+
+After deploying and checking the snapshot, `update-live-source.sh` runs
+`python3 cloudrun/setup_rate_limit_alert.py`. It uses the Google user account
+signed into Cloud Shell as the email recipient and prints that address.
+It creates or reuses an enabled email notification channel and creates or
+updates only the alert labeled `managed_by=mbcc, purpose=rate_limit`.
+Rerunning the setup does not duplicate that alert. To choose another recipient:
+
+```sh
+python3 cloudrun/setup_rate_limit_alert.py --email you@example.com
+```
+
+The log-based alert matches Cloud Run request logs for this service's
+`/api/snapshot` and `/api/game-feed/` responses with status 429. It notifies on a matching request,
+with at least five minutes between emails and automatic incident closure
+after 30 minutes without matching logs. A capacity-related Cloud Run 429 also
+matches. Delivery depends on Google log ingestion and email processing;
+it is not instantaneous. Request logs must not be excluded from Cloud Logging.
+The setup needs permissions to enable the Monitoring and Logging APIs and
+manage notification channels, alerting policies, and log notification rules.
+It does not grant the API runtime account any additional permissions.
+The setup itself sends no test requests or test emails. Confirm the recipient
+and enabled policy in Cloud Monitoring. Verifying end-to-end email delivery
+requires a matching 429 response; the local tests don't verify email delivery.
+This local package does not activate the alert until deployed
+and the setup script has run successfully in your Google Cloud project.
+
+An alert never shuts down the API automatically. To stop public access,
+open Google Cloud Console > Cloud Run > **mbcc-api** > **Security**, select
+**Require authentication**, and save. Both apps will stop receiving fresh
+results. Keep the service and spreadsheets so access can be restored later.
+
+Google documents the alert mechanism in
+[Configure log-based alerting policies](https://docs.cloud.google.com/logging/docs/alerting/log-based-alerts)
+and the access control in
+[Allowing public access](https://docs.cloud.google.com/run/docs/authenticating/public).
+
 ## Deployment steps
 
 Always name the deployment archive `mbcc-cloudrun.zip`, replacing the previous
 package when preparing an update. Do not add dates or feature names to the filename.
+
+Run `python3 cloudrun/package.py` from the repository root to build the archive
+from the runtime and support-file allowlist. Local secrets and credentials are
+not packaged.
 
 Private group values belong only in the service's `MBCC_SUB_KEYWORD` and
 `MBCC_COMBINED_KEYWORD` environment variables (or Secret Manager references).

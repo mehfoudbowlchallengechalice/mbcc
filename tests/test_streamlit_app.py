@@ -173,6 +173,7 @@ class StreamlitAppTests(unittest.TestCase):
         self.assertIn("Player career breakdown", [heading.value for heading in self.app.subheader])
         self.page("Info")
         self.assertIn("The trophy cabinet", [heading.value for heading in self.app.subheader])
+        self.assertIn("Ties don’t count.", [caption.value for caption in self.app.caption])
 
     def test_blog_archive_and_game_detail_navigation(self):
         self.app.button(key="all_updates").click().run()

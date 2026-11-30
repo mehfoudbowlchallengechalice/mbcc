@@ -9,6 +9,7 @@
 !backend/server.py
 !backend/sheets_adapter.py
 !backend/groups.py
+!backend/rate_limit.py
 !backend/requirements.txt
 !cloudrun/
 /cloudrun/*

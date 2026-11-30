@@ -15,6 +15,25 @@ Deploy MBCC using Google Cloud Console
 7. The script prints your app connection URL and checks the real spreadsheet
    response. If an error occurs, share the error text in the chat.
 
+This update adds a shared maximum of 30 data requests per rolling minute.
+Every user, keyword, and both apps use the same allowance. Excess requests
+receive HTTP 429 and a temporary wait instruction. Health checks remain available.
+The in-memory count resets on service restart; keep the single-worker,
+single-instance configuration. Rejected requests still reach Cloud Run.
+
+After the snapshot check, the script sets up rate-limit email alerts for the
+Google user account currently signed into Cloud Shell and prints that address.
+It reuses an email channel when possible and does not create duplicate alerts.
+A matching HTTP 429 request log triggers an email, with at least five minutes
+between notifications. Email delivery is not instantaneous. The alert does not
+disable the API automatically. If alert setup fails, the API update may already
+be live; fix the reported permission issue and rerun only:
+
+   python3 cloudrun/setup_rate_limit_alert.py
+
+To stop public access after an alert: open Cloud Run > mbcc-api > Security,
+select Require authentication, and save. Both apps will stop loading fresh data.
+
 This updates the existing mbcc-api service using its existing reader/build identities.
 It preserves container-only environment variables, including MBCC_SUB_KEYWORD
 and MBCC_COMBINED_KEYWORD, plus all MBCC_[NAME]_KEYWORD player variables.
@@ -43,6 +62,15 @@ appear first; earlier posts remain below them with their dates and video links.
 The Google account running these steps needs permission to deploy source updates
 using the existing service accounts. For a brand-new service, use cloudrun/deploy.sh
 instead; it performs the original API/IAM setup.
+
+This package also adds /api/game-feed/<ESPN-ID> for testing ESPN access from the
+actual Cloud Run service. It is read-only and accepts only IDs in the main
+workbook's existing game list. After deployment, run:
+
+   curl -sS --max-time 45 -w '\nHTTP %{http_code}\n' 'https://mbcc-api-jarvycxodq-ue.a.run.app/api/game-feed/401874420'
+
+Only after HTTP 200 with header.id 401874420, follow the Apps Script relay
+setup in cloudrun/README.md. Cloud Shell success alone does not verify Cloud Run.
 
 The owner deployed the backend successfully. The live endpoint was verified:
 https://mbcc-api-jarvycxodq-ue.a.run.app/api/snapshot

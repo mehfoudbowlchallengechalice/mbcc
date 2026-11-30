@@ -181,6 +181,10 @@ struct AppStoreChecks {
         FixtureProtocol.respond { _ in FixtureResponse(status: 200, data: personalData) }
         await store.configure(keyword: "FixturePersonalCodeA")
         precondition(store.snapshot?.personalizedPlayer == "Alice" && store.snapshot?.players.count == 2)
+        FixtureProtocol.respond { _ in FixtureResponse(status: 429, data: Data()) }
+        await store.refresh()
+        precondition(store.isCached && store.snapshot?.personalizedPlayer == "Alice")
+        precondition(store.error == "Too many requests. Please wait a minute before refreshing again.")
         FixtureProtocol.respond { _ in throw URLError(.notConnectedToInternet) }
         await store.configure(keyword: "FixturePersonalCodeB")
         precondition(store.snapshot == nil && !store.isCached)

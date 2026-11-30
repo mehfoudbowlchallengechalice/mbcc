@@ -194,7 +194,7 @@ class WebModelTests(unittest.TestCase):
         game["homeTeam"] = "TBD"
         self.assertEqual(data.elimination(self.snapshot, "Alice")["best"], 1)
 
-    def test_championships_count_unique_seasons_and_half_trophies(self):
+    def test_championships_count_unique_outright_wins_and_ignore_ties(self):
         self.snapshot["players"] = ["Alice", "Bob", "No wins"]
         self.snapshot["careers"] = []
         self.snapshot["history"] = [
@@ -205,9 +205,17 @@ class WebModelTests(unittest.TestCase):
         ]
         records = {row["player"]: row for row in data.championships(self.snapshot)}
         self.assertEqual(records["Alice"]["trophyCount"], 1)
-        self.assertEqual(records["Bob"]["trophyCount"], 0.5)
+        self.assertEqual(records["Bob"]["trophyCount"], 0)
+        self.assertEqual(records["Bob"]["sharedWins"], 1)
+        self.assertEqual(records["Bob"]["halfTrophyCount"], 0)
         self.assertEqual(records["No wins"]["trophyCount"], 0)
         self.assertIn("Former", records)
+        self.assertEqual([row["player"] for row in data.championships(self.snapshot)],
+                         ["Alice", "Former", "Bob", "No wins"])
+        shared = {row["player"]: row for row in data.championships(self.snapshot, count_shared_wins=True)}
+        self.assertEqual(shared["Bob"]["trophyCount"], 0.5)
+        self.assertEqual(shared["Bob"]["halfTrophyCount"], 1)
+        self.assertEqual(shared["Alice"]["trophyCount"], 1)
 
     def test_live_contract_rejects_old_game_source_and_untrusted_endpoint_forms(self):
         live = dict(self.snapshot, isDemo=False, gamesSource="legacy")

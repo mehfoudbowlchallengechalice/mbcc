@@ -194,6 +194,11 @@ class AdapterTests(unittest.TestCase):
 
 
 class APITests(unittest.TestCase):
+    def setUp(self):
+        limiter = patch.object(server, "_rate_limiter", server.RateLimiter())
+        limiter.start()
+        self.addCleanup(limiter.stop)
+
     def test_updates_are_opt_in_and_read_from_the_challenge_workbook(self):
         with patch.dict("os.environ", {"MBCC_CHALLENGE_SHEET_ID": "challenge", "MBCC_HISTORY_SHEET_ID": "history",
                                       "MBCC_UPDATES_ENABLED": "0"}):

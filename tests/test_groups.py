@@ -17,6 +17,9 @@ from test_backend import fixture
 
 class GroupTests(unittest.TestCase):
     def setUp(self):
+        limiter = patch.object(server, "_rate_limiter", server.RateLimiter())
+        limiter.start()
+        self.addCleanup(limiter.stop)
         self.main = build_snapshot(fixture())
         self.sub = copy.deepcopy(self.main)
         self.sub["standings"][0]["correct"] = 0
@@ -175,6 +178,13 @@ class GroupTests(unittest.TestCase):
         error = HTTPError(data.DEFAULT_ENDPOINT, 409, "Conflict", {}, io.BytesIO(b'{"error":"Subgroup not configured"}'))
         with patch.object(data, "urlopen", side_effect=error):
             with self.assertRaisesRegex(data.SnapshotError, "Subgroup not configured"):
+                data.fetch_api(data.DEFAULT_ENDPOINT)
+
+    def test_client_explains_rate_limits_without_exposing_response_details(self):
+        error = HTTPError(data.DEFAULT_ENDPOINT, 429, "Too Many Requests", {"Retry-After": "30"},
+                          io.BytesIO(b"private upstream details"))
+        with patch.object(data, "urlopen", side_effect=error):
+            with self.assertRaisesRegex(data.SnapshotError, "Please wait a minute"):
                 data.fetch_api(data.DEFAULT_ENDPOINT)
 
     def test_backend_failures_never_leak_keyword_or_response_details(self):

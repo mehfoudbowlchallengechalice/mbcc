@@ -534,7 +534,7 @@ def history_view(snapshot):
             st.markdown(f'<div class="list-row"><div><strong>{name_label(row["season"])}</strong><small>{row["wins"]} W · {row["losses"]} L</small></div><strong class="row-value">{row["percentage"]:.1%}</strong></div>', unsafe_allow_html=True)
 
 
-def info_view(snapshot):
+def info_view(snapshot, *, count_shared_wins=False):
     with card("info_intro"):
         st.markdown(f'<div class="info-trophy">{TROPHY}</div>', unsafe_allow_html=True)
         st.subheader("One chalice. All the bragging rights.")
@@ -554,11 +554,14 @@ def info_view(snapshot):
     with card("trophies"):
         st.subheader("The trophy cabinet")
         st.caption("Current players" if st.session_state.get("current_players_only", True) else "Every player, past and present")
-        for record in data.championships(snapshot):
-            trophies = TROPHY * record["fullWins"] + ''.join(f'<span class="half-trophy">{TROPHY}</span>' for _ in range(record["sharedWins"]))
-            description = f'{record["fullWins"]} outright championships, {record["sharedWins"]} shared championships'
+        for record in data.championships(snapshot, count_shared_wins=count_shared_wins):
+            trophies = TROPHY * record["fullWins"] + ''.join(f'<span class="half-trophy">{TROPHY}</span>' for _ in range(record["halfTrophyCount"]))
+            description = f'{record["fullWins"]} outright championships'
+            if count_shared_wins:
+                description += f', {record["sharedWins"]} shared championships'
             st.markdown(f'<div class="list-row"><strong>{name_label(record["player"], snapshot)}</strong><span class="trophy-row row-value" role="img" aria-label="{esc(description)}">{trophies}</span></div>', unsafe_allow_html=True)
-        st.caption("Half trophies mark shared championships. Nicholas and Joseph shared the first MBCC.")
+        st.caption("Half trophies mark shared championships. Nicholas and Joseph shared the first MBCC."
+                   if count_shared_wins else "Ties don’t count.")
     with card("about_data"):
         st.subheader("About the data")
         st.write("The app refreshes every minute while open. Standings and history retain their spreadsheet calculations.")

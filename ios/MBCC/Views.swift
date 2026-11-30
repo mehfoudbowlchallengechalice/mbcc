@@ -813,6 +813,8 @@ private struct UpdatePostView: View {
 
 struct InformationView: View {
     @EnvironmentObject private var store: AppStore
+    // Can be supplied by a future user preference; ties are excluded by default.
+    var countSharedWins: Bool = false
     private let tiebreakers = ["Point spread", "Correct upset picks", "Correct playoff bracket picks", "Potential upset picks attempted", "Point spread of correct upset picks", "Point spread of playoff bracket picks", "Point spread of all attempted upset picks", "MBCC commemorative coin flip"]
     var body: some View {
         ScrollView {
@@ -842,12 +844,14 @@ struct InformationView: View {
                 if let data = store.snapshot {
                     Card {
                         SectionHeading(title: "The trophy cabinet", caption: store.currentPlayersOnly ? "Current players" : "Every player, past and present")
-                        let records = data.championships
+                        let records = data.championshipRecords(countSharedWins: countSharedWins)
                         ForEach(Array(records.enumerated()), id: \.element.id) { index, record in
                             ChampionshipRow(record: record)
                             if index < records.count - 1 { Divider() }
                         }
-                        Text("Half trophies mark shared championships. Nicholas and Joseph shared the first MBCC.")
+                        Text(countSharedWins
+                             ? "Half trophies mark shared championships. Nicholas and Joseph shared the first MBCC."
+                             : "Ties don’t count.")
                             .font(.caption).foregroundStyle(.secondary)
                     }
                 }

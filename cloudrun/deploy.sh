@@ -81,3 +81,6 @@ else
   exit 2
 fi
 
+echo "Configuring rate-limit emails for the Google account signed into Cloud Shell."
+python3 cloudrun/setup_rate_limit_alert.py
+

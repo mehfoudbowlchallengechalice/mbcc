@@ -84,7 +84,7 @@ struct ChampionshipRow: View {
             Spacer(minLength: 8)
             HStack(spacing: 4) {
                 ForEach(0..<record.fullWins, id: \.self) { _ in trophy }
-                ForEach(0..<record.sharedWins, id: \.self) { _ in
+                ForEach(0..<record.halfTrophyCount, id: \.self) { _ in
                     trophy.mask(alignment: .leading) {
                         Rectangle().frame(width: 11)
                     }
@@ -93,7 +93,7 @@ struct ChampionshipRow: View {
         }
         .padding(.vertical, 4)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(record.player.groupDisplayName), \(record.fullWins) outright championships, \(record.sharedWins) shared championships, \(record.trophyCount.scoreText) trophies")
+        .accessibilityLabel("\(record.player.groupDisplayName), \(record.fullWins) outright championships\(record.countSharedWins ? ", \(record.sharedWins) shared championships" : ""), \(record.trophyCount.scoreText) trophies")
     }
 
     private var trophy: some View {

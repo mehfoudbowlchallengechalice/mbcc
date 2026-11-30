@@ -208,7 +208,7 @@ struct ModelChecks {
         precondition(snapshot.ranked(by: false).first!.overallScore >= snapshot.ranked(by: false).last!.overallScore)
         precondition(snapshot.ranked(by: true).first!.pointDifference >= snapshot.ranked(by: true).last!.pointDifference)
 
-        // Trophy totals count each championship season once and retain non-winners.
+        // Trophy totals count unique outright wins, ignore ties, and retain non-winners.
         var trophyObject = try JSONSerialization.jsonObject(with: original) as! [String: Any]
         trophyObject["players"] = ["Nicholas", "Joseph", "No wins"]
         trophyObject["careers"] = []
@@ -224,10 +224,15 @@ struct ModelChecks {
             championship("Third", "Former winner", " Winner "),
         ]
         let trophies = try decode(trophyObject).championships
-        precondition(trophies.map(\.player) == ["Joseph", "Former winner", "Nicholas", "No wins"])
-        precondition(trophies[0].fullWins == 1 && trophies[0].sharedWins == 1 && trophies[0].trophyCount == 1.5)
-        precondition(trophies[2].fullWins == 0 && trophies[2].sharedWins == 1 && trophies[2].trophyCount == 0.5)
+        precondition(trophies.map(\.player) == ["Former winner", "Joseph", "Nicholas", "No wins"])
+        precondition(trophies[1].fullWins == 1 && trophies[1].sharedWins == 1 && trophies[1].trophyCount == 1)
+        precondition(trophies[2].fullWins == 0 && trophies[2].sharedWins == 1 && trophies[2].trophyCount == 0)
         precondition(trophies[3].trophyCount == 0)
+        precondition(trophies[1].halfTrophyCount == 0 && trophies[2].halfTrophyCount == 0)
+        let sharedTrophies = try decode(trophyObject).championshipRecords(countSharedWins: true)
+        precondition(sharedTrophies.map(\.player) == ["Joseph", "Former winner", "Nicholas", "No wins"])
+        precondition(sharedTrophies[0].trophyCount == 1.5 && sharedTrophies[0].halfTrophyCount == 1)
+        precondition(sharedTrophies[2].trophyCount == 0.5 && sharedTrophies[2].halfTrophyCount == 1)
 
         // A checked comparison can describe an ongoing game without finalizing it.
         var liveObject = try JSONSerialization.jsonObject(with: original) as! [String: Any]

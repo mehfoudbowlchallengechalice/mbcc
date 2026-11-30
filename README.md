@@ -141,6 +141,14 @@ hosting. The backend owns season, workbook, and
 worksheet settings, including `MBCC_SEASON` and `MBCC_WORKSHEET_TITLES`.
 There is no hardcoded end-of-season game filter cutoff.
 
+The API limits all readers and both apps together to 30 data requests in a
+rolling minute. Excess requests receive HTTP 429, and both clients ask the user
+to wait a minute while retaining saved results for the same keyword.
+The Cloud Run update script configures an email alert for the Google account
+signed into Cloud Shell when the API starts returning 429 responses. See
+`cloudrun/README.md` for deployment, the in-memory limit's restart/scaling
+boundaries, email setup, and how to stop public access after an alert.
+
 Live data refreshes every minute while the browser session is open.
 The last successful snapshot is retained **for that browser session and
 keyword** if a refresh fails, with a warning. Changing keywords clears it.
@@ -237,7 +245,9 @@ Publish and reboot the web app, deploy the updated backend with
 table. Older API responses remain readable and display a playoff-history
 unavailable state until the backend is updated.
 
-Info includes a trophy cabinet for every current and former player, ordered by championship total. Each winning season earns one trophy, and a shared championship earns half a trophy, including Nicholas and Joseph’s first-season win. Players without championships appear by name without trophies. Totals come from the history records, counting each player’s winning season once.
+Info includes a trophy cabinet for every current and former player, ordered by outright championship total. Each outright winning season earns one trophy; ties don't count. Players without outright championships appear by name without trophies. Totals come from the history records, counting each player’s outright winning season once. The footer below the trophy rows says “Ties don’t count.”
+
+Shared-win counting and half-trophy rendering remain available for a future user preference. Both apps default to excluding ties. Pass `count_shared_wins=True` to the web app’s `info_view` (or `data.championships`), or `countSharedWins: true` to the iPhone app’s `InformationView` (or `championshipRecords`), to include shared championships as half trophies. This option also updates trophy ordering, accessibility text, and the cabinet footer; no user-facing setting is exposed yet.
 
 The Live leader card and Standings show correct picks as the official score, with the spreadsheet’s calculated MBCC score in smaller parentheses beside it. Standings preserve the spreadsheet’s MBCC score ordering and point difference. The elimination check ports the original pairwise best-case logic, including still-possible picks for unresolved bracket slots and ties that remain alive. It is not an exhaustive playoff scenario solver.
 
@@ -349,7 +359,7 @@ For hosted use, run the WSGI app behind HTTPS, for example `gunicorn backend.ser
 For live scores and automatic checked/unchecked comparison against human-entered
 scores (including ongoing games), see [score updater instructions](sheets/README.md).
 Manually upload the supplied `live_scores_and_games` tab into the existing
-spreadsheet. The updater starts checking on December 5, 2026, and leaves
+spreadsheet. The updater starts checking on November 30, 2026, and leaves
 `scores` and `unlive_games` unchanged. Once enabled, the combined tab supplies
 every game detail, score and winner in the iPhone app. Two checkboxes verify each
 game: kickoff and both opponents against `unlive_games`, and both scores plus
@@ -357,10 +367,15 @@ game: kickoff and both opponents against `unlive_games`, and both scores plus
 their formula results without verification; the updater preserves those formulas.
 Standings, progress and history keep their existing
 summary sources. The backend now enables the combined tab by default. The updater
-contains no spreadsheet creation or schedule import functions. ESPN's HTTP 403
-issue still requires resolution before automatic score updates can succeed.
-Upcoming games' kickoff times and opponents are checked every two hours from
-December 5 until each schedule is set. That game's pregame checks then stop.
+contains no spreadsheet creation or schedule import functions. Direct ESPN
+requests from Apps Script returned HTTP 403; the Cloud Run relay and an Apps
+Script refresh through it were verified successfully on November 30.
+Through December 4, refresh cycles start every 12 hours and check all eligible
+games one at a time, with at least five minutes between requests. Once the
+queue is finished, follow-up executions stop until the next cycle. At December
+5 midnight Eastern, the normal five-minute dispatcher resumes automatically:
+one eligible game per run, with two-hour pregame checks. Each refresh logs
+successful requests, bowl-name changes with before/after names, and feed errors.
 ESPN score polling runs every five minutes for that day's games, with ongoing games
 carrying over past midnight. Finals stop polling when both verification checks
 pass, retain verification without an expiry countdown, and reopen for checking

@@ -147,6 +147,8 @@ def fetch_api(endpoint, keyword=""):
         with urlopen(request, timeout=20) as response:
             payload = response.read(16 * 1024 * 1024 + 1)
     except HTTPError as error:
+        if error.code == 429:
+            raise SnapshotError("Too many requests. Please wait a minute before refreshing again.") from None
         if 500 <= error.code < 600:
             raise SnapshotError(f"The MBCC backend couldn’t load the selected group (HTTP {error.code}). Check its spreadsheet settings and backend logs.") from None
         if error.code == 409:
@@ -333,7 +335,7 @@ def is_winner(entry):
     return entry.get("award", "").strip().lower() in {"winner", "co-winner"}
 
 
-def championships(snapshot):
+def championships(snapshot, *, count_shared_wins=False):
     names = set(snapshot["players"]) | {row["player"] for row in snapshot["history"] + snapshot["careers"]}
     records = []
     for player in names:
@@ -342,8 +344,9 @@ def championships(snapshot):
             if entry["player"] == player and is_winner(entry):
                 seasons[entry["season"]].append(entry)
         full = sum(any(row["award"].strip().lower() == "winner" for row in rows) for rows in seasons.values())
+        half_trophies = len(seasons) - full if count_shared_wins else 0
         records.append({"player": player, "fullWins": full, "sharedWins": len(seasons) - full,
-                        "trophyCount": full + (len(seasons) - full) * 0.5})
+                        "halfTrophyCount": half_trophies, "trophyCount": full + half_trophies * 0.5})
     return sorted(records, key=lambda row: (-row["trophyCount"], row["player"].casefold()))
 
 

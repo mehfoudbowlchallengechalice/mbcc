@@ -153,13 +153,18 @@ struct Snapshot: Codable {
     }
 
     var championships: [ChampionshipRecord] {
+        championshipRecords()
+    }
+
+    func championshipRecords(countSharedWins: Bool = false) -> [ChampionshipRecord] {
         let names = Set(players + history.map(\.player) + careers.map(\.player))
         return names.map { player in
             let seasons = Dictionary(grouping: history.filter { $0.player == player && $0.isWinner }, by: \.season)
             let fullWins = seasons.values.filter { entries in
                 entries.contains { $0.award.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == "winner" }
             }.count
-            return ChampionshipRecord(player: player, fullWins: fullWins, sharedWins: seasons.count - fullWins)
+            return ChampionshipRecord(player: player, fullWins: fullWins, sharedWins: seasons.count - fullWins,
+                                      countSharedWins: countSharedWins)
         }.sorted {
             if $0.trophyCount != $1.trophyCount { return $0.trophyCount > $1.trophyCount }
             return $0.player.localizedStandardCompare($1.player) == .orderedAscending
@@ -416,7 +421,9 @@ struct ChampionshipRecord: Identifiable {
     let player: String
     let fullWins: Int
     let sharedWins: Int
-    var trophyCount: Double { Double(fullWins) + Double(sharedWins) / 2 }
+    var countSharedWins: Bool = false
+    var halfTrophyCount: Int { countSharedWins ? sharedWins : 0 }
+    var trophyCount: Double { Double(fullWins) + Double(halfTrophyCount) / 2 }
 }
 
 struct CareerEntry: Codable, Identifiable {

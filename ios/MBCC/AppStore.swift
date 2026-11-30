@@ -183,6 +183,8 @@ final class AppStore: ObservableObject {
                 self.error = "Update the MBCC backend to recognize private group keywords."
             case .groupUnavailable(let message):
                 self.error = message
+            case .backend(429):
+                self.error = "Too many requests. Please wait a minute before refreshing again."
             case .backend(let status):
                 self.error = "The MBCC backend couldn’t load the selected group (HTTP \(status)). Check its spreadsheet settings and backend logs."
             default:
