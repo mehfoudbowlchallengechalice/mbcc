@@ -197,7 +197,17 @@ successful automatic feed check supplies the comparison data.
 
 The app has Live, Standings, Bracket, Season, History, and Info tabs. On compact iPhone tab bars, History and Info are accessible through More. Tap a game to see everyone’s picks and its ESPN link when an ESPN game ID exists. Season includes player filters, the correct-picks bar chart, both Argyle charts, the elimination check, and a horizontally scrolling elimination matrix. History keeps the player and winner filters, career totals, and season totals. The gear button opens Data Connection, where **Current players only** matches the web sidebar: enabled by default and applied immediately across every tab and game details, including all-time playoff standings. The iPhone app saves this preference between launches and retains the complete snapshot so turning the filter off restores former players and their historical totals. There is no pick submission or sign-in flow.
 
-The **Bracket** tab shows playoff games in four horizontally scrolling rounds:
+The iPhone and Streamlit **Bracket** tabs start with a connected 12-team seed-path diagram.
+Lines and arrowheads show each first-round winner advancing to its quarterfinal,
+paired quarterfinals feeding the semifinals, and both semifinals meeting in the
+championship. Seeds 1–4 enter at the quarterfinals with a first-round bye. The
+diagram follows the [official CFP seed paths](https://collegefootballplayoff.com/sports/2026/8/9/bracket-place-holder)
+and is separate from scheduled games so it does not imply unconfirmed bowl
+assignments. Its card heights adapt to larger text, and accessibility labels
+announce where each winner advances. The Streamlit diagram scrolls horizontally
+within the page and supports keyboard navigation.
+
+The **Bracket** tab also shows playoff games in four horizontally scrolling rounds:
 First round, Quarterfinals, Semifinals, and Championship. Both interfaces reuse
 the existing snapshot, scores, verification, refresh, and game-detail screens.
 Choose a player to see their picks and final pick results; Results only hides
@@ -208,8 +218,8 @@ games, the tab shows an empty state (including the older bundled demo season).
 Games must include `College Football Playoff` or `CFP` and a round name in their
 existing game title. Ordinary bowl names are excluded because bowl assignments
 change by season. Within each round games are in kickoff order. The current
-snapshot does not supply seeds or feeder-game relationships, so the view does
-not invent those connections. Displaying the bracket games uses the existing
+snapshot does not supply seeds or feeder-game relationships, so the scheduled
+game cards do not infer connections from kickoff order. Displaying the bracket games uses the existing
 schedule and does not require a new worksheet.
 
 At the bottom of Bracket, **All-time playoff standings** lists every historical

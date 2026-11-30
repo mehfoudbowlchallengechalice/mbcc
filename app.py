@@ -16,7 +16,7 @@ import pandas as pd
 import streamlit as st
 
 from web_app import data
-from web_app.playoffs import playoff_games, playoff_standings
+from web_app.playoffs import advancement_paths_html, playoff_games, playoff_standings
 
 ROOT = Path(__file__).resolve().parent
 PAGES = ["Live", "Standings", "Bracket", "Season", "History", "Info"]
@@ -369,6 +369,11 @@ def bracket_view(snapshot, *, users_loaded):
 def bracket_games_view(snapshot):
     st.subheader("The road to the championship")
     st.caption(snapshot["season"])
+    st.subheader("12-team playoff path")
+    st.caption("Follow the lines from each game to its next matchup. Seeds 1–4 enter in the quarterfinals.")
+    st.markdown(advancement_paths_html(), unsafe_allow_html=True)
+    st.caption("Swipe or scroll sideways to follow the path to the title. These are seed paths; confirmed opponents and bowl assignments appear in the scheduled games below.")
+    st.subheader("Scheduled playoff games")
     rounds = playoff_games(snapshot)
     games = [game for _, entries in rounds for game in entries]
     if not games:

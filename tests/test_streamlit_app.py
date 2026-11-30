@@ -228,6 +228,9 @@ class StreamlitAppTests(unittest.TestCase):
     def test_bracket_results_player_picks_and_return_from_game_details(self):
         self.page("Bracket")
         self.assertTrue(any("isn’t available yet" in item.value for item in self.app.info))
+        self.assertIn('aria-label="Playoff advancement paths"', self.text())
+        self.assertIn("No. 1 · First-round bye", self.text())
+        self.assertIn("Winner advances to Championship.", self.text())
         self.snapshot.update(playoff_fixture(self.snapshot))
         st.cache_data.clear()
         self.app.run()

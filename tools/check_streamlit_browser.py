@@ -145,6 +145,24 @@ def main():
                     assert bounds["y"] + bounds["height"] <= height + 1, bounds
                     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), screen
                     if screen == "Bracket":
+                        paths = page.get_by_role("region", name="Playoff advancement paths", exact=True)
+                        paths.wait_for()
+                        assert paths.locator(".seed-path-node").count() == 11
+                        assert paths.locator(".seed-path-lines path").count() == 10
+                        assert paths.evaluate("el => el.scrollWidth > el.clientWidth")
+                        paths.focus()
+                        page.keyboard.press("End")
+                        paths.evaluate("el => el.scrollLeft = el.scrollWidth")
+                        page.get_by_role("article", name="Championship: Semifinal 1 winner versus Semifinal 2 winner. Winner is the national champion.", exact=True).wait_for()
+                        # The line canvas and cards grow together when text is enlarged.
+                        grid = paths.locator(".seed-path-grid")
+                        normal_height = grid.bounding_box()["height"]
+                        paths.locator(".seed-path-team").evaluate_all("els => els.forEach(el => el.style.fontSize = '24px')")
+                        assert grid.bounding_box()["height"] > normal_height
+                        assert abs(paths.locator(".seed-path-lines").bounding_box()["height"] - grid.bounding_box()["height"]) < 1
+                        assert paths.locator(".seed-path-node").evaluate_all("els => els.every(el => el.scrollHeight <= el.clientHeight + 1)")
+                        paths.locator(".seed-path-team").evaluate_all("els => els.forEach(el => el.style.removeProperty('font-size'))")
+                        paths.evaluate("el => el.scrollLeft = 0")
                         page.locator(".bracket-game").first.wait_for()
                         page.get_by_test_id("stDataFrame").wait_for()
                         assert page.locator(".bracket-game").count() == 11
