@@ -48,7 +48,13 @@ const context = vm.createContext({Date: ClockDate, console,
       after: milliseconds => { trigger.afterMs = milliseconds; trigger.at = new ClockDate(now + milliseconds); return builder; },
       everyHours: hours => { trigger.hours = hours; return builder; },
       everyMinutes: minutes => { trigger.minutes = minutes; return builder; }, create: () => triggers.push(trigger)}; return builder; }},
-  Utilities: {formatDate(date, zone, pattern) { return new Intl.DateTimeFormat(pattern === 'yyyy-MM-dd' ? 'en-CA' : 'en-US',
+  Utilities: {formatDate(date, zone, pattern) {
+    if (pattern === 'yyyy-MM-dd HH:mm:ss') {
+      const day = new Intl.DateTimeFormat('en-CA', {timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit'}).format(date);
+      const time = new Intl.DateTimeFormat('en-GB', {timeZone: zone, hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23'}).format(date);
+      return day + ' ' + time;
+    }
+    return new Intl.DateTimeFormat(pattern === 'yyyy-MM-dd' ? 'en-CA' : 'en-US',
     {timeZone: zone, ...(pattern === 'yyyy-MM-dd' ? {year: 'numeric', month: '2-digit', day: '2-digit'} : {hour: 'numeric', minute: '2-digit', hour12: true})}).format(date); }},
   UrlFetchApp: {fetch(url) {
     fetchCount++;
@@ -73,6 +79,43 @@ vm.runInContext('MBCC.relayEndpoint = ""', context);
 // Use two games for the lifecycle checks, then verify the one-game testing limit below.
 vm.runInContext('MBCC.maxGamesPerRefresh = 2', context);
 const invoke = (name, ...args) => context[name](...args);
+const firstRoundNames = new Set();
+for (const id of ['401874295', '401874296', '401874297', '401874298']) {
+  const sample = structuredClone(payload);
+  sample.header.id = id;
+  sample.header.gameNote = 'College Football Playoff First Round Game';
+  const expected = 'College Football Playoff First Round Game (' + id + ')';
+  const parsed = invoke('mbccParseESPN', sample, {game_id: id, game_name: expected});
+  assert.equal(parsed.game_name, expected);
+  firstRoundNames.add(parsed.game_name);
+}
+assert.equal(firstRoundNames.size, 4);
+// Full timestamps retain the Eastern date across UTC midnight and DST changes.
+for (const [utc, expected, minutes] of [
+  ['2026-12-22T18:30:00Z', '2026-12-22 13:30:00', 810],
+  ['2026-12-23T02:30:00Z', '2026-12-22 21:30:00', 1290],
+  ['2026-07-01T17:30:00Z', '2026-07-01 13:30:00', 810]
+]) {
+  const sample = structuredClone(payload);
+  sample.header.competitions[0].date = utc;
+  const parsed = invoke('mbccParseESPN', sample, {game_id: payload.header.id});
+  assert.equal(parsed.game_time, expected);
+  assert.equal(parsed.game_date, expected.slice(0, 10));
+  assert.equal(invoke('mbccMinutes', parsed.game_time, 'America/New_York'), minutes);
+}
+// ESPN supplies a country rather than a state for Puerto Rico venues.
+for (const [venue, expected] of [
+  [{fullName: 'Mercedes-Benz Stadium', address: {city: 'Atlanta', state: 'GA', country: 'USA'}},
+    'Mercedes-Benz Stadium — Atlanta, GA'],
+  [{fullName: 'Juan Ramón Loubriel Stadium', address: {city: 'Bayamon', country: 'Puerto Rico'}},
+    'Juan Ramón Loubriel Stadium — Bayamon, Puerto Rico'],
+  [{fullName: 'Live venue'}, 'Live venue'],
+  [{address: {city: 'Atlanta', state: 'GA'}}, undefined]
+]) {
+  const sample = structuredClone(payload);
+  sample.gameInfo.venue = venue;
+  assert.equal(invoke('mbccParseESPN', sample, {game_id: payload.header.id}).game_venue, expected);
+}
 const headers = [...vm.runInContext('MBCC.headers', context)];
 const row = data => headers.map(key => data[key] ?? '');
 const live = new Sheet('live_scores_and_games', [headers,
@@ -82,9 +125,9 @@ const live = new Sheet('live_scores_and_games', [headers,
     point_difference: '=IF(OR(I2="",J2=""),"",ABS(I2-J2))'}),
   row({game_id: '401999999', game_name: 'Future game', game_date: '2027-01-01', status: 'scheduled', verified: false})]);
 const source = new Sheet('unlive_games', [['game_name', 'game_id', 'game_date', 'game_time', 'game_home_team', 'game_away_team'],
-  ['Bowl', '401234567', '2026-12-12', '12:00 PM', 'Home', 'Away']]);
+  ['Latest Sponsor Bowl', '401234567', '2026-12-12', '12:00 PM', 'Home', 'Away']]);
 const human = new Sheet('scores', [['game', 'home_team_score', 'away_team_score', 'upset_indicator', 'untouched_formula', 'point_difference'],
-  ['Bowl', 14, 7, 1, '=SUM(1,2)', 7]]);
+  ['Latest Sponsor Bowl', 14, 7, 1, '=SUM(1,2)', 7]]);
 sheets.set(live.name, live); sheets.set(source.name, source); sheets.set(human.name, human);
 const originals = JSON.stringify([source.values, human.values]);
 const value = key => live.values[1][headers.indexOf(key)];
@@ -127,8 +170,9 @@ payload.header.timeValid = true;
 payload.header.competitions[0].competitors.forEach(team => { team.team.location = team.homeAway === 'home' ? 'Home' : 'Away'; });
 invoke('refreshMBCCLiveScores');
 assert.equal(fetchCount, 4); // Before Dec 5, both unresolved and settled upcoming games refresh every 12 hours.
-assert.equal(value('game_time'), '12:00 PM');
-assert.equal(value('game_verified'), true);
+assert.equal(value('game_time'), '2026-12-12 12:00:00');
+assert.equal(value('game_verified'), false); // Opponents and kickoff match, but the sponsor name differs.
+assert.equal(value('game_verification'), 'Game mismatch');
 assert.equal(value('verified'), false);
 now += 3 * 86400000;
 payload.header.gameNote = 'Latest Sponsor Bowl';
@@ -234,6 +278,20 @@ assert.equal(fetchCount, confirmedFetches + 3);
 assert.equal(value('game_verified'), false);
 source.values[1][3] = '12:00 PM';
 invoke('refreshMBCCLiveScores');
+assert.equal(value('game_verified'), true);
+// A name edit also reopens a confirmed final; scores remain independently verified.
+source.values[1][0] = 'Different Sponsor Bowl';
+human.values[1][0] = 'Different Sponsor Bowl';
+now += 300000;
+invoke('refreshMBCCLiveScores');
+assert.equal(fetchCount, confirmedFetches + 4);
+assert.equal(value('game_verified'), false);
+assert.equal(value('verified'), true);
+assert.match(value('game_verification_reason'), /Game name/);
+source.values[1][0] = 'Latest Sponsor Bowl';
+human.values[1][0] = 'Latest Sponsor Bowl';
+invoke('refreshMBCCLiveScores');
+assert.equal(fetchCount, confirmedFetches + 4); // Matching saved data verifies without another request.
 assert.equal(value('game_verified'), true);
 assert.equal(JSON.stringify([source.values, human.values]), originals);
 locked = true;

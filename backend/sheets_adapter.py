@@ -174,6 +174,7 @@ def build_live_games(rows, players, now):
     games, identities = [], set()
     picks = named_rows(rows["picks"], "Game")
     specifications = {
+        "name": ("game_name", "text", "unlive_games"),
         "homeTeam": ("game_home_team", "text", "unlive_games"),
         "awayTeam": ("game_away_team", "text", "unlive_games"),
         "homeScore": ("home_team_score", "score", "scores"),
@@ -279,7 +280,7 @@ def build_live_games(rows, players, now):
             statuses = [checks[key]["status"] for key in keys]
             return next((state for state in ("unavailable", "mismatch", "pending") if state in statuses), "verified")
         verification = combined(("homeScore", "awayScore", "pointDifference"))
-        game_verification = combined(("startTime", "homeTeam", "awayTeam"))
+        game_verification = combined(("name", "startTime", "homeTeam", "awayTeam"))
         status = text(live.get("status")).lower()
         winner = field_value("text", live.get("winner")) if status == "final" else None
         if winner and winner not in {values["homeTeam"], values["awayTeam"]}:
@@ -298,8 +299,8 @@ def build_live_games(rows, players, now):
             "verification": verification, "verificationReason": "Both scores and point difference match scores." if verification == "verified"
                 else "Both scores and point difference must match scores using current data.",
             "gameVerification": game_verification,
-            "gameVerificationReason": "Kickoff time and both opponents match unlive_games." if game_verification == "verified"
-                else "Kickoff time and both opponents must match unlive_games using current data.",
+            "gameVerificationReason": "Game name, kickoff time and both opponents match unlive_games." if game_verification == "verified"
+                else "Game name, kickoff time and both opponents must match unlive_games using current data.",
             "fieldVerification": checks,
         })
     return games

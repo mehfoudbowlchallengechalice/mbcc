@@ -372,7 +372,7 @@ Manually upload the supplied `live_scores_and_games` tab into the existing
 spreadsheet. The updater starts checking on November 30, 2026, and leaves
 `scores` and `unlive_games` unchanged. Once enabled, the combined tab supplies
 every game detail, score and winner in the iPhone app. Two checkboxes verify each
-game: kickoff and both opponents against `unlive_games`, and both scores plus
+game: game name, kickoff and both opponents against `unlive_games`, and both scores plus
 `point_difference` against `scores`. Upset, unanimous and team-focus indicators display
 their formula results without verification; the updater preserves those formulas.
 Standings, progress and history keep their existing

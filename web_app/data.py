@@ -18,6 +18,7 @@ GROUP_LABELS = {"default": "Main group", "sub": "Subgroup", "default+sub": "Main
 KEYWORD_HEADER = "X-MBCC-Keyword"
 ROOT = Path(__file__).resolve().parents[1]
 CHECKED_FIELDS = (
+    ("name", "Game name"),
     ("startTime", "Kickoff"), ("awayTeam", "Away team"), ("homeTeam", "Home team"),
     ("awayScore", "Away score"), ("homeScore", "Home score"), ("pointDifference", "Score difference"),
 )
@@ -295,7 +296,7 @@ def verification(game, for_game=False, now=None):
     now = now or datetime.now(timezone.utc)
     checks = game.get("fieldVerification")
     if checks is not None:
-        keys = ("startTime", "homeTeam", "awayTeam") if for_game else ("homeScore", "awayScore", "pointDifference")
+        keys = ("name", "startTime", "homeTeam", "awayTeam") if for_game else ("homeScore", "awayScore", "pointDifference")
         statuses = [field_status(checks[key], now) if key in checks else "unavailable" for key in keys]
         return next((status for status in ("unavailable", "mismatch", "pending") if status in statuses), "verified")
     live = game.get("live") or {}

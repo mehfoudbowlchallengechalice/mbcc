@@ -256,7 +256,8 @@ function mbccVerify(live, human, now) {
 function mbccMinutes(value, zone) {
   if (value instanceof Date && !isNaN(value)) value = Utilities.formatDate(value, zone, 'HH:mm');
   if (typeof value === 'number' && value >= 0 && value < 1) return Math.round(value * 1440) % 1440;
-  const match = mbccText(value).match(/^(\d{1,2}):(\d{2})(?::\d{2})?\s*(AM|PM)?$/i);
+  const time = mbccText(value).replace(/^\d{4}-\d{2}-\d{2}[ T]/, '');
+  const match = time.match(/^(\d{1,2}):(\d{2})(?::\d{2})?\s*(AM|PM)?$/i);
   if (!match || Number(match[2]) > 59) throw new Error('Missing or invalid kickoff time.');
   let hour = Number(match[1]);
   if (match[3]) {
@@ -273,17 +274,18 @@ function mbccVerifyGame(live, original, now, zone) {
       || (!mbccComplete(live) && !settledUpcoming && age > 172800000)) {
     return ['Unable to verify', 'The schedule update is unavailable or outdated.'];
   }
-  if (!original || [live.game_home_team, live.game_away_team, original.game_home_team, original.game_away_team]
+  if (!original || [live.game_name, original.game_name, live.game_home_team, live.game_away_team, original.game_home_team, original.game_away_team]
       .some(value => !mbccText(value) || ['TBD', 'TBA'].includes(mbccText(value).toUpperCase()))) {
-    return ['Not verified', 'Waiting for both opponents and the original game entry.'];
+    return ['Not verified', 'Waiting for the game name, both opponents and the original game entry.'];
   }
   try {
-    const matches = mbccDay(live.game_date, zone) === mbccDay(original.game_date, zone)
+    const matches = mbccText(live.game_name) === mbccText(original.game_name)
+      && mbccDay(live.game_date, zone) === mbccDay(original.game_date, zone)
       && mbccMinutes(live.game_time, zone) === mbccMinutes(original.game_time, zone)
       && mbccText(live.game_home_team) === mbccText(original.game_home_team)
       && mbccText(live.game_away_team) === mbccText(original.game_away_team);
-    return matches ? ['Verified', 'Kickoff time and both opponents match unlive_games.']
-      : ['Game mismatch', 'Kickoff time or opponents differ from unlive_games.'];
+    return matches ? ['Verified', 'Game name, kickoff time and both opponents match unlive_games.']
+      : ['Game mismatch', 'Game name, kickoff time or opponents differ from unlive_games.'];
   } catch (error) { return ['Not verified', 'Waiting for valid kickoff times in both entries.']; }
 }
 
@@ -325,13 +327,24 @@ function mbccParseESPN(payload, game) {
     home_team_score: homeScore, away_team_score: awayScore, status,
     winner: status === 'final' ? teamName(homeScore > awayScore ? home : away) : 'TBD'};
   const bowlName = mbccBowlName(header, competition);
-  if (bowlName) updated.game_name = bowlName;
+  if (bowlName) {
+    // ESPN uses the same generic title for all four first-round games.
+    // Keep the imported ID suffix so names remain distinct in manual pick tables.
+    updated.game_name = /^(?:college football playoff|cfp)\s+first[- ]round(?:\s+game)?$/i.test(bowlName)
+      ? 'College Football Playoff First Round Game (' + id + ')' : bowlName;
+  }
   if (competition.date && Number.isFinite(Date.parse(competition.date))) {
     const date = new Date(competition.date);
     updated.game_date = Utilities.formatDate(date, 'America/New_York', 'yyyy-MM-dd');
-    updated.game_time = header.timeValid === false ? 'TBD' : Utilities.formatDate(date, 'America/New_York', 'h:mm a');
+    updated.game_time = header.timeValid === false ? 'TBD' : Utilities.formatDate(date, 'America/New_York', 'yyyy-MM-dd HH:mm:ss');
   }
-  if ((payload.gameInfo || {}).venue) updated.game_venue = mbccText(payload.gameInfo.venue.fullName);
+  const venue = (payload.gameInfo || {}).venue;
+  if (venue && mbccText(venue.fullName)) {
+    const address = venue.address || {};
+    const location = [mbccText(address.city), mbccText(address.state) || mbccText(address.country)]
+      .filter(Boolean).join(', ');
+    updated.game_venue = mbccText(venue.fullName) + (location ? ' — ' + location : '');
+  }
   if (Array.isArray(competition.broadcasts)) updated.game_network = [...new Set(competition.broadcasts
     .map(item => mbccText((item.media || {}).shortName)).filter(Boolean))].join(' / ');
   return updated;

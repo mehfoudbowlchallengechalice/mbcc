@@ -4,6 +4,9 @@ Manually copy the supplied workbook's `live_scores_and_games` tab into the exist
 challenge spreadsheet. It contains 48 postseason games for 2026–27, including the
 Celebration Bowl, with ESPN IDs and published schedule details. Scores are blank;
 undecided teams and kickoff times remain `TBD`. Schedule dates and times are Eastern.
+After a successful refresh, known `game_time` values include the full Eastern
+date and time through seconds, for example `2026-12-22 13:30:00`. Unknown kickoff
+times remain `TBD`. Verification also accepts existing time-only reference cells.
 
 `LiveScores.gs` only updates existing rows. It does not create spreadsheets, tabs,
 headers or schedules. It preserves the uploaded game list, row order, formatting
@@ -103,6 +106,21 @@ saved name intact. ESPN can lag an official sponsor announcement: a successful
 request does not guarantee that the name changes. Original names in `unlive_games`,
 `scores` and picks remain intact; those references continue to match by game ID.
 
+ESPN's generic first-round playoff title is saved with the game's ESPN ID in
+parentheses, for example `College Football Playoff First Round Game (401874295)`.
+Keep distinct names for all four games in `unlive_games`, `scores`, and `picks`;
+the backend joins human scores and picks through the original schedule name.
+Duplicate `Game` names in `picks` prevent the API snapshot from loading. If they
+were copied from ESPN's generic titles, restore each row's unique ID-suffixed
+name across those manual tabs. The updater never edits those tabs.
+
+`game_venue` includes ESPN's stadium name and available city/state, for example
+`Mercedes-Benz Stadium — Atlanta, GA`. If ESPN omits the state, its country is
+used instead (for example, `Bayamon, Puerto Rico`). Missing address fields are
+omitted; a missing venue name leaves the saved venue unchanged. Save the updated
+script in Apps Script to enable this formatting on future refreshes. The apps
+display the combined venue text without a backend or app update.
+
 ### First-refresh check
 
 After saving the new script, run **startMBCCLiveUpdates**. The execution log
@@ -143,7 +161,10 @@ spreadsheet writer.
 
 Verification has two independent groups, including during ongoing games:
 
-- **Game:** kickoff date/time and both opponents must match `unlive_games`.
+- **Game:** game name, kickoff date/time and both opponents must match `unlive_games`.
+  Names must match exactly after trimming leading/trailing spaces. Sponsor changes
+  or manual matchup titles that differ from the live title leave the game unchecked.
+  ESPN IDs still link rows even when the names differ.
 - **Score:** both team scores and the formula result in `point_difference` must
   match `scores`. The point difference is included in this checkbox, without a
   separate checkbox of its own.
@@ -151,7 +172,7 @@ Verification has two independent groups, including during ongoing games:
 Both require a matching ESPN ID in `unlive_games`; its reference name locates
 `scores`. Names alone cannot connect different seasons. Zero is a valid score;
 blank scores cannot verify a score result. No manual approval or final status
-is required. Names, venue, network, winners and the three indicator formulas
+is required. The name check uses the existing game checkbox. Venue, network, winners and the three indicator formulas
 do not add further verification checkboxes.
 
 A failed or stale feed keeps its last successful scores and timestamp but clears

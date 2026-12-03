@@ -270,7 +270,7 @@ def game_view(snapshot, identifier):
     checks = game.get("fieldVerification")
     if checks:
         with st.expander("Compare with original entries", expanded=True):
-            st.caption("Game verification checks kickoff and both opponents. Score verification checks both scores and their absolute difference.")
+            st.caption("Game verification checks the game name, kickoff and both opponents. Score verification checks both scores and their absolute difference.")
             for key, label in data.CHECKED_FIELDS:
                 check = checks.get(key)
                 if not check:

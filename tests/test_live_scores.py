@@ -177,7 +177,7 @@ class LiveScoreTests(unittest.TestCase):
         self.assertTrue(game["unanimous"])
         self.assertEqual(game["focusTeam"], "New home")
         self.assertEqual(game["picks"], {"Alice": "Home", "Bob": "Away"})  # Joined by original event ID.
-        for field in ("homeTeam", "startTime"):
+        for field in ("name", "homeTeam", "startTime"):
             self.assertEqual(game["fieldVerification"][field]["status"], "mismatch", field)
 
     def test_each_field_is_verified_independently(self):
@@ -304,8 +304,8 @@ class LiveScoreTests(unittest.TestCase):
         set_cell(tables, "live_scores_and_games", "point_difference", 8)
         self.assertEqual(self.game(tables)["verification"], "mismatch")
 
-    def test_only_kickoff_and_opponents_affect_game_verification(self):
-        for column, value in (("game_time", "8:30 PM"), ("game_date", "2025-12-21"),
+    def test_name_kickoff_and_opponents_affect_game_verification(self):
+        for column, value in (("game_name", "New Sponsor Bowl"), ("game_time", "8:30 PM"), ("game_date", "2025-12-21"),
                               ("game_home_team", "Other"), ("game_away_team", "Other")):
             tables = live_fixture()
             set_cell(tables, "live_scores_and_games", column, value)
@@ -313,12 +313,34 @@ class LiveScoreTests(unittest.TestCase):
             self.assertEqual(game["gameVerification"], "mismatch", column)
             self.assertEqual(game["verification"], "verified", column)
         tables = live_fixture()
-        for column in ("game_name", "game_venue", "game_network"):
+        for column in ("game_venue", "game_network"):
             set_cell(tables, "live_scores_and_games", column, "Changed")
         game = self.game(tables)
         self.assertEqual(game["gameVerification"], "verified")
         self.assertEqual(set(game["fieldVerification"]),
-                         {"startTime", "homeTeam", "awayTeam", "homeScore", "awayScore", "pointDifference"})
+                         {"name", "startTime", "homeTeam", "awayTeam", "homeScore", "awayScore", "pointDifference"})
+
+    def test_name_mismatch_preserves_id_joined_scores_and_picks(self):
+        tables = live_fixture()
+        set_cell(tables, "live_scores_and_games", "game_name", "New Sponsor Bowl")
+        game = self.game(tables)
+        self.assertEqual(game["gameVerification"], "mismatch")
+        self.assertEqual(game["fieldVerification"]["name"]["originalValue"], "Bowl")
+        self.assertEqual(game["fieldVerification"]["name"]["value"], "New Sponsor Bowl")
+        self.assertEqual(game["verification"], "verified")
+        self.assertEqual(game["picks"], {"Alice": "Home", "Bob": "Away"})
+        set_cell(tables, "live_scores_and_games", "game_name", "  Bowl  ")
+        self.assertEqual(self.game(tables)["gameVerification"], "verified")
+        set_cell(tables, "unlive_games", "game_name", "")
+        self.assertEqual(self.game(tables)["fieldVerification"]["name"]["status"], "pending")
+
+    def test_full_eastern_timestamp_matches_time_only_reference(self):
+        tables = live_fixture()
+        set_cell(tables, "live_scores_and_games", "game_time", "2025-12-20 19:30:00")
+        game = self.game(tables)
+        self.assertEqual(game["startTime"], "2025-12-20T19:30:00-05:00")
+        self.assertTrue(game["kickoffTimeKnown"])
+        self.assertEqual(game["gameVerification"], "verified")
 
     def test_tbd_kickoff_stays_unknown_and_does_not_fake_a_midnight_match(self):
         tables = live_fixture(status="scheduled", home="", away="")

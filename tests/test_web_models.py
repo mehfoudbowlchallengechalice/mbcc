@@ -139,11 +139,18 @@ class WebModelTests(unittest.TestCase):
     def test_verification_zero_scores_freshness_and_settled_finals(self):
         check = {"status": "verified", "updatedAt": self.now.isoformat(), "maxAgeSeconds": 600,
                  "value": "0", "originalValue": "0", "source": "scores"}
-        game = {"fieldVerification": {key: copy.deepcopy(check) for key in ("homeScore", "awayScore", "pointDifference", "startTime", "homeTeam", "awayTeam")}}
+        game = {"fieldVerification": {key: copy.deepcopy(check) for key in ("name", "homeScore", "awayScore", "pointDifference", "startTime", "homeTeam", "awayTeam")}}
         self.assertEqual(data.verification(game, now=self.now), "verified")
         game["fieldVerification"]["pointDifference"]["status"] = "mismatch"
         self.assertEqual(data.verification(game, now=self.now), "mismatch")
         self.assertEqual(data.verification(game, True, self.now), "verified")
+        game["fieldVerification"]["name"]["status"] = "mismatch"
+        self.assertEqual(data.verification(game, True, self.now), "mismatch")
+        self.assertEqual(data.verification(game, now=self.now), "mismatch")
+        game["fieldVerification"]["name"]["status"] = "verified"
+        previous_name = game["fieldVerification"].pop("name")
+        self.assertEqual(data.verification(game, True, self.now), "unavailable")
+        game["fieldVerification"]["name"] = previous_name
         self.assertEqual(data.verification(game, now=self.now + timedelta(seconds=601)), "unavailable")
         for check in game["fieldVerification"].values():
             check["status"] = "verified"
