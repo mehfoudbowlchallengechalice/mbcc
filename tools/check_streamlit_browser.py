@@ -25,6 +25,7 @@ def main():
     parser.add_argument("--output", default="outputs/streamlit")
     parser.add_argument("--inspect", action="store_true")
     parser.add_argument("--live", action="store_true", help="Read and inspect the real API source instead of selecting the fictional fixture")
+    parser.add_argument("--countdown-only", action="store_true", help="Check the temporary countdown's placement without repeating all screen checks")
     args = parser.parse_args()
     output = Path(args.output)
     output.mkdir(parents=True, exist_ok=True)
@@ -99,6 +100,22 @@ def main():
                 page = browser.new_page(viewport={"width": width, "height": height}, timezone_id="America/New_York",
                                         permissions=["clipboard-read", "clipboard-write"])
                 page.goto(args.url)
+                if args.countdown_only:
+                    page.get_by_role("heading", name="MBCC", exact=True).wait_for()
+                    countdown = page.locator('iframe[srcdoc*="Picks deadline"]')
+                    frame = page.frame_locator('iframe[srcdoc*="Picks deadline"]')
+                    assert frame.get_by_role("timer").is_visible()
+                    bounds = countdown.bounding_box()
+                    header = page.get_by_test_id("stHeader").bounding_box()
+                    title = page.get_by_role("heading", name="MBCC", exact=True).bounding_box()
+                    assert bounds["y"] >= header["y"] + header["height"], (bounds, header)
+                    assert bounds["y"] + bounds["height"] <= title["y"], (bounds, title)
+                    assert frame.locator("body").evaluate("el => el.scrollHeight <= innerHeight")
+                    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+                    page.screenshot(path=str(output / f"countdown-{label}.png"))
+                    print(f"Passed {label}: countdown fully visible below toolbar and above page title")
+                    page.close()
+                    continue
                 if args.live:
                     page.locator(".season-hero").wait_for()
                     assert not page.get_by_test_id("stException").count()
