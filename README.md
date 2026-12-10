@@ -96,6 +96,12 @@ To add the subgroup spreadsheet:
    and publish/reboot the updated Streamlit app. Then enter your configured
    subgroup or combined-view keyword in the sidebar or iPhone Data Connection.
 
+To keep the second workbook's live game data current, install the dedicated
+[subgroup sync script](sheets/SUBGROUP-SYNC.md). It reads the main workbook every
+five minutes, preserves local indicator/point-difference formulas and verifies
+against the second workbook's references. The main workbook keeps the ESPN
+updater; copying its live tab alone does not keep the second workbook updated.
+
 The combined view shows original player and season names without bracketed
 group labels. Internal keys keep each entry's picks and stats separate, even
 when names match across groups. Games appear once and

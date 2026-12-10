@@ -14,7 +14,6 @@ from pathlib import Path
 import altair as alt
 import pandas as pd
 import streamlit as st
-import streamlit.components.v1 as components
 
 from web_app import data, playoffs
 
@@ -645,9 +644,6 @@ def main():
     keyword = settings()
     with st.container(key="primary_nav"):
         st.radio("Main navigation", PAGES, horizontal=True, key="primary_nav_value", label_visibility="collapsed", on_change=change_page, width="stretch")
-    # Temporary picks deadline banner; keep it at zero until explicitly removed.
-    with st.container(key="picks_countdown"):
-        components.html((ROOT / "web_app/countdown.html").read_text(), height=158, scrolling=False, tab_index=-1)
     current_screen(keyword)
 
 

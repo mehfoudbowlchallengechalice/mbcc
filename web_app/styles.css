@@ -1,7 +1,6 @@
 :root { --mbcc-orange:#a64012; --mbcc-muted:#68737f; --mbcc-line:#ebe9e4; }
 html { -webkit-text-size-adjust:100%; }
 .stMainBlockContainer { max-width:750px; padding:2rem 1.4rem 8rem; }
-.st-key-picks_countdown { padding-top:16px; }
 /* Keep saved group keywords masked, including the password reveal control. */
 .st-key-group_keyword button { display:none; }
 .player-name.other-player { font-weight:400; }
