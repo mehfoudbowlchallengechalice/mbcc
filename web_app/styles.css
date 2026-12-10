@@ -56,6 +56,7 @@ div[class*="st-key-mbcc_card_"] { background:var(--secondary-background-color,#f
 .viewer-pick.pick-incorrect { border-bottom:3px dotted #858b94; }
 .personal-pick { padding:8px 0; font-size:13px; }
 .team-focus { color:#276cb2; }
+.playoff-badge { color:#a65300; font-size:.85rem; font-weight:600; margin:8px 0; }
 .game-meta { color:var(--mbcc-muted); font-size:11px; margin:14px 0 8px; }
 .verification { display:block; color:var(--mbcc-muted); font-size:12px; margin-bottom:7px; }
 .verified,.correct { color:#22784f; } .mismatch,.incorrect { color:#b13a36; }

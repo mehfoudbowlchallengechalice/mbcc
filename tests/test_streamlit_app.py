@@ -173,6 +173,21 @@ class StreamlitAppTests(unittest.TestCase):
     def playoff_users(self):
         return self.app.dataframe[0].value.iloc[:, 0].tolist() if self.app.dataframe else []
 
+    def test_live_game_cards_mark_playoff_rounds_without_marking_regular_bowls(self):
+        self.snapshot["games"] = playoff_fixture(self.snapshot)["games"]
+        self.refresh()
+        self.app.radio(key="game_filter").set_value("All").run()
+        self.assert_clean()
+        cards = [item.value for item in self.app.markdown if 'class="game-heading"' in item.value]
+        playoff_cards = [markup for markup in cards if "College Football Playoff" in markup]
+        regular_cards = [markup for markup in cards if "College Football Playoff" not in markup]
+        self.assertEqual(len(playoff_cards), 11)
+        self.assertTrue(regular_cards)
+        self.assertTrue(all('class="playoff-badge"' in markup and "🏆" in markup for markup in playoff_cards))
+        self.assertTrue(all('class="playoff-badge"' not in markup for markup in regular_cards))
+        for title in playoffs.PLAYOFF_ROUNDS:
+            self.assertIn("Playoff · " + title, self.text())
+
     def test_player_filters_preserve_selections_without_duplicate_state_warnings(self):
         for key in ("season_players", "game_players"):
             with self.subTest(key=key), patch("streamlit.elements.lib.policies._shown_default_value_warning", False):

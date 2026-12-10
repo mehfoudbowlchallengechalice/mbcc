@@ -231,6 +231,9 @@ def game_card(game, viewer=None):
     lines.append(verification_badge(game))
     lines.append(f'<p class="game-meta"><span>{esc(data.kickoff_label(game))}</span><span>{esc(game.get("network", ""))}</span></p>')
     lines.append(verification_badge(game, for_game=True))
+    playoff_round = playoffs.playoff_round(game["name"])
+    if playoff_round is not None:
+        lines.append(f'<p class="playoff-badge"><span aria-hidden="true">🏆</span> Playoff · {esc(playoffs.PLAYOFF_ROUNDS[playoff_round])}</p>')
     flags = []
     if game.get("upset") is True:
         flags.append("⚡ Upset pick game")

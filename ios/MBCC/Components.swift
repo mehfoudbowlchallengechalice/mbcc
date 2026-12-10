@@ -170,6 +170,10 @@ struct GameCard: View {
                 Text(game.network)
             }.font(.caption).foregroundStyle(.secondary)
             GameVerificationMark(game: game, forGame: true)
+            if let round = PlayoffRound.classify(game.name) {
+                Label("Playoff · \(round.title)", systemImage: "trophy.fill")
+                    .font(.caption.weight(.medium)).foregroundStyle(Theme.orange)
+            }
             if game.upset == true {
                 HStack {
                     Label("Upset pick game", systemImage: "bolt.fill")

@@ -377,8 +377,16 @@ spreadsheet. The updater starts checking on November 30, 2026, and leaves
 `scores` and `unlive_games` unchanged. Once enabled, the combined tab supplies
 every game detail, score and winner in the iPhone app. Two checkboxes verify each
 game: game name, kickoff and both opponents against `unlive_games`, and both scores plus
-`point_difference` against `scores`. Upset, unanimous and team-focus indicators display
-their formula results without verification; the updater preserves those formulas.
+`point_difference` against `scores`. Upset and unanimous indicators come directly from
+`pick_summary`: column V, **Upset Pick**, and column W, **Unanimous Pick** (1/0).
+They join by the original schedule game name, using the ESPN ID to retain the link
+when a live bowl title changes. Blank or invalid results remain unknown; the API
+does not fall back to indicator columns in `live_scores_and_games` or `scores`.
+Team focus continues to use `team_focus_indicator` in the game data. These formula
+outputs display without verification. Apps Script needs no change to populate the
+indicators: the API reads the existing cells. Deploy the updated Cloud Run backend
+to enable this source in both apps. Playoff games also show a trophy and round label
+on Live game cards in both apps; publish Streamlit and rebuild iPhone for that UI.
 Standings, progress and history keep their existing
 summary sources. The backend now enables the combined tab by default. The updater
 contains no spreadsheet creation or schedule import functions. Direct ESPN
@@ -399,7 +407,8 @@ if a later reference edit creates a mismatch.
 | --- | --- | --- |
 | Challenge | `current_pick_success` | `Situation`, one column per player; `Correct`, `mbcc_score`, `point_difference` rows |
 | Challenge | `unlive_games` | `game_name`, `game_date`, `game_time`, `game_home_team`, `game_away_team`, optional `game_id`, `game_venue`, `game_network` |
-| Challenge | `scores` | `game`, `home_team_score`, `away_team_score`, `winner`, optional upset/unanimous/focus indicators |
+| Challenge | `scores` | `game`, `home_team_score`, `away_team_score`, `winner`, optional focus indicator for legacy games |
+| Challenge | `pick_summary` | Game name (`Game`, `game`, `game_name`, or the first column); V: `Upset Pick`, W: `Unanimous Pick`, calculated 1/0 values |
 | Challenge | `live_scores_and_games` | Primary game list/details/scores/winner and calculated `point_difference`, with game and score verification against the original two tabs |
 | Challenge | `picks` | `Game`, one column per player |
 | Challenge | `live_tracker_binary` | `gametracker`, one column per player; initial zero baseline then cumulative correct picks |

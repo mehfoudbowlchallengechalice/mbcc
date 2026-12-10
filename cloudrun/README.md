@@ -235,8 +235,12 @@ All nine worksheet names used by Streamlit—including `basic_history`,
 `agg_history`, and `season_history`—are in the challenge workbook
 `1jKYvXmWIB39FPGsEIGatP_KTY_VK53TnDxNSBVokfVs`. Both spreadsheet environment
 variables therefore point to that same workbook. The separate raw history file
-is queried only for the first three rows of `playoff_picks`. The extra `pick_summary` tab is not
-needed by the current Streamlit screens.
+is queried only for the first three rows of `playoff_picks`. The challenge workbook's
+`pick_summary` tab supplies calculated upset and unanimous flags to both apps:
+column V, `Upset Pick`, and column W, `Unanimous Pick` (1/0). It is read alongside
+the other challenge tabs, including in the subgroup workbook. Game names join
+through the original schedule, so live ESPN title changes retain their indicators.
+Deploy this backend update to change the source; no Apps Script update is needed.
 
 Check `https://SERVICE_URL/health` for `{"status":"ok"}`, then check
 `https://SERVICE_URL/api/snapshot` for a successful JSON response containing

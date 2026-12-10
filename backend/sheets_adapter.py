@@ -9,7 +9,7 @@ from zoneinfo import ZoneInfo
 
 WORKSHEETS = (
     "current_pick_success", "basic_history", "agg_history", "season_history",
-    "picks", "unlive_games", "live_tracker_binary", "live_tracker_complex", "scores",
+    "picks", "pick_summary", "unlive_games", "live_tracker_binary", "live_tracker_complex", "scores",
 )
 EASTERN = ZoneInfo("America/New_York")
 LIVE_COLUMNS = ("game_id", "game_name", "game_date", "game_time", "game_venue", "game_network",
@@ -150,6 +150,23 @@ def value_label(value):
     return str(value) if value is not None else "—"
 
 
+def pick_summary_indicators(values):
+    """Read the workbook's calculated flags, never infer them from player picks."""
+    headers = [text(value) for value in values[0]]
+    game_column = next((name for name in ("Game", "game", "game_name") if name in headers), headers[0])
+    summaries = named_rows(records(values), game_column)
+    indicators = {}
+    for name, row in summaries.items():
+        flags = {}
+        for key, column in (("upset", "Upset Pick"), ("unanimous", "Unanimous Pick")):
+            try:
+                flags[key] = field_value("flag", row.get(column))
+            except ValueError:
+                flags[key] = None
+        indicators[name] = flags
+    return indicators
+
+
 def reference_row(live, originals):
     """Names alone must never associate two editions of the same bowl."""
     live_id = normalized_id(live.get("game_id"))
@@ -170,7 +187,7 @@ def reference_row(live, originals):
     return matches[0] if len(matches) == 1 else None
 
 
-def build_live_games(rows, players, now):
+def build_live_games(rows, players, now, indicators):
     games, identities = [], set()
     picks = named_rows(rows["picks"], "Game")
     specifications = {
@@ -266,12 +283,8 @@ def build_live_games(rows, players, now):
             if indicator not in {0, 1}:
                 raise ValueError("Invalid focus indicator")
             return field_value("text", schedule.get("game_away_team" if indicator else "game_home_team"))
-        # Formula outputs are displayed from the combined tab without verification.
-        for key, column in (("upset", "upset_indicator"), ("unanimous", "unanimous_indicator")):
-            try:
-                values[key] = field_value("flag", live.get(column))
-            except ValueError:
-                values[key] = None
+        # Join through the original ESPN ID/name, just like the player picks.
+        flags = indicators.get(text((original or {}).get("game_name")), {})
         try:
             focus_team = focus(live, live)
         except ValueError:
@@ -292,7 +305,7 @@ def build_live_games(rows, players, now):
             "homeTeam": text(live.get("game_home_team")) or "TBD", "awayTeam": text(live.get("game_away_team")) or "TBD",
             "homeScore": values["homeScore"], "awayScore": values["awayScore"], "winner": winner,
             "pointDifference": values["pointDifference"],
-            "upset": values["upset"], "unanimous": values["unanimous"], "focusTeam": focus_team,
+            "upset": flags.get("upset"), "unanimous": flags.get("unanimous"), "focusTeam": focus_team,
             "espnID": espn_id, "picks": {p: text(game_picks[p]) for p in players if text(game_picks.get(p))},
             "live": {"status": status, "homeScore": values["homeScore"], "awayScore": values["awayScore"],
                      "source": text(live.get("source")), "updatedAt": text(live.get("last_fetched_at")) or None},
@@ -385,6 +398,7 @@ def build_snapshot(tables, season="MBCC 14 · 2025–26", now=None):
         "unlive_games": ["game_name", "game_date", "game_time", "game_home_team", "game_away_team"],
         "scores": ["game", "home_team_score", "away_team_score", "winner"],
         "picks": ["Game"],
+        "pick_summary": ["Upset Pick", "Unanimous Pick"],
         "live_tracker_binary": ["gametracker"],
         "live_tracker_complex": ["gametracker"],
         "basic_history": ["MBCC", "Player", "Picks", "Games", "PercentageCorrect", "Winner", "Current"],
@@ -414,11 +428,13 @@ def build_snapshot(tables, season="MBCC 14 · 2025–26", now=None):
     scores = {} if using_live else named_rows(rows["scores"], "game")
     picks = named_rows(rows["picks"], "Game")
     schedule = {} if using_live else named_rows(rows["unlive_games"], "game_name")
-    games = build_live_games(rows, players, now) if using_live else []
+    indicators = pick_summary_indicators(tables["pick_summary"])
+    games = build_live_games(rows, players, now, indicators) if using_live else []
     for name, row in schedule.items():
         if name not in scores or name not in picks:
             raise ValueError(f"Game {name!r} needs a matching scores and picks row")
         result = scores[name]
+        flags = indicators.get(name, {})
         winner = text(result.get("winner"))
         final = winner not in {"", "TBD"}
         home, away = text(row["game_home_team"]), text(row["game_away_team"])
@@ -436,8 +452,8 @@ def build_snapshot(tables, season="MBCC 14 · 2025–26", now=None):
             "homeTeam": home, "awayTeam": away,
             "homeScore": score("home_team_score"), "awayScore": score("away_team_score"),
             "winner": winner if final else None,
-            "upset": truth(result.get("upset_indicator", row.get("upset_indicator"))),
-            "unanimous": truth(result.get("unanimous_indicator", row.get("unanimous_indicator"))),
+            "upset": flags.get("upset"),
+            "unanimous": flags.get("unanimous"),
             "focusTeam": focus_team, "espnID": espn_id or None,
             "picks": {p: text(picks[name][p]) for p in players if text(picks[name].get(p))},
             "live": None, "verification": "unavailable",

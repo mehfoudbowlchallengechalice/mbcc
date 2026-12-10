@@ -36,6 +36,9 @@ def fixture():
             {"Game": "Bowl", "Alice": "Home", "Bob": "Away"},
             {"Game": "Final", "Alice": "Home", "Bob": "Away"},
         ]),
+        "pick_summary": [["Game"] + [f"Player {i}" for i in range(20)] + ["Upset Pick", "Unanimous Pick"],
+                         ["Bowl"] + [""] * 20 + [1, 0],
+                         ["Final"] + [""] * 20 + [0, 1]],
         "live_tracker_binary": worksheet([
             {"gametracker": 1, "Alice": 0, "Bob": 0},
             {"gametracker": 1, "Alice": 0, "Bob": 1},
@@ -117,6 +120,22 @@ class AdapterTests(unittest.TestCase):
         game = build_snapshot(fixture())["games"][1]
         self.assertIsNone(game["homeScore"])
         self.assertIsNone(game["winner"])
+
+    def test_legacy_games_also_use_pick_summary_instead_of_scores_flags(self):
+        tables = fixture()
+        tables["pick_summary"][1][-2:] = [0, 1]
+        game = build_snapshot(tables)["games"][0]
+        self.assertEqual((game["upset"], game["unanimous"]), (False, True))
+
+    def test_summary_header_errors_and_duplicate_games_are_reported(self):
+        tables = fixture()
+        tables["pick_summary"][0][-1] = "Wrong header"
+        with self.assertRaisesRegex(ValueError, "Unanimous Pick"):
+            build_snapshot(tables)
+        tables = fixture()
+        tables["pick_summary"].append(list(tables["pick_summary"][1]))
+        with self.assertRaisesRegex(ValueError, "Duplicate Game"):
+            build_snapshot(tables)
 
     def test_missing_final_score_is_an_error(self):
         tables = fixture()

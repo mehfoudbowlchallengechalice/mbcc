@@ -161,8 +161,9 @@ class LiveScoreTests(unittest.TestCase):
         tables["live_scores_and_games"] = [list(LIVE_COLUMNS)]
         self.assertEqual(build_snapshot(tables, now=NOW)["games"], [])
 
-    def test_entire_game_list_and_metadata_come_from_live_tab(self):
+    def test_schedule_comes_from_live_tab_and_flags_join_by_original_event_id(self):
         tables = live_fixture()
+        tables["pick_summary"][1][-2:] = [0, 1]
         for key, value in (("game_name", "New name"), ("game_date", "2026-12-12"), ("game_time", "12:00 PM"),
                            ("game_venue", "New venue"), ("game_network", "ABC"), ("game_home_team", "New home"),
                            ("upset_indicator", 0), ("unanimous_indicator", 1), ("team_focus_indicator", 0)):
@@ -191,15 +192,31 @@ class LiveScoreTests(unittest.TestCase):
         for field in ("upset", "unanimous", "focusTeam"):
             self.assertNotIn(field, checks)  # Formula outputs do not have verification.
 
-    def test_formula_indicators_display_without_comparing_to_originals(self):
+    def test_pick_summary_flags_override_live_and_scores_indicators(self):
         tables = live_fixture()
-        for key, value in (("upset_indicator", 0), ("unanimous_indicator", 1), ("team_focus_indicator", 0)):
-            set_cell(tables, "live_scores_and_games", key, value)
+        tables["pick_summary"][1][-2:] = [0, 1]
         game = self.game(tables)
-        self.assertEqual((game["upset"], game["unanimous"], game["focusTeam"]), (False, True, "Home"))
+        self.assertEqual((game["upset"], game["unanimous"], game["focusTeam"]), (False, True, "Away"))
         self.assertEqual(game["verification"], "verified")
         for field in ("upset", "unanimous", "focusTeam"):
             self.assertNotIn(field, game["fieldVerification"])
+
+    def test_summary_flags_join_by_game_name_not_row_order(self):
+        tables = live_fixture()
+        tables["pick_summary"][1:] = list(reversed(tables["pick_summary"][1:]))
+        game = self.game(tables)
+        self.assertEqual((game["upset"], game["unanimous"]), (True, False))
+
+    def test_missing_blank_or_invalid_summary_flags_do_not_use_old_indicators(self):
+        for values in (["", ""], ["#REF!", "invalid"], ["TBD", "TBD"]):
+            tables = live_fixture()
+            tables["pick_summary"][1][-2:] = values
+            game = self.game(tables)
+            self.assertEqual((game["upset"], game["unanimous"]), (None, None))
+        tables = live_fixture()
+        tables["pick_summary"].pop(1)
+        game = self.game(tables)
+        self.assertEqual((game["upset"], game["unanimous"]), (None, None))
 
     def test_winner_displays_from_live_tab_without_a_separate_check(self):
         tables = live_fixture()
@@ -216,6 +233,8 @@ class LiveScoreTests(unittest.TestCase):
         self.assertEqual(game["name"], "Bowl")
         self.assertEqual(game["homeScore"], 14)
         self.assertEqual(game["picks"], {})
+        self.assertIsNone(game["upset"])
+        self.assertIsNone(game["unanimous"])
         self.assertEqual(game["gameVerification"], "pending")
         self.assertEqual(game["verification"], "pending")
 
@@ -223,6 +242,7 @@ class LiveScoreTests(unittest.TestCase):
         tables = live_fixture(status="scheduled", home="", away="")
         for key in ("game_venue", "game_network", "upset_indicator", "unanimous_indicator", "team_focus_indicator"):
             set_cell(tables, "live_scores_and_games", key, "")
+        tables["pick_summary"][1][-2:] = ["", ""]
         game = self.game(tables)
         self.assertEqual(game["venue"], "")
         self.assertEqual(game["network"], "")
