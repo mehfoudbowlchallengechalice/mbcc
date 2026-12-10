@@ -69,6 +69,7 @@ div[class*="st-key-mbcc_card_"] { background:var(--secondary-background-color,#f
 .trophy-row svg { display:block; width:19px; height:24px; }
 .half-trophy { display:inline-block; width:10px; height:24px; overflow:hidden; }
 .post-copy { font-size:15px; line-height:1.7; overflow-wrap:anywhere; }
+.post-preview { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:3; line-clamp:3; overflow:hidden; }
 .video-card { display:block; overflow:hidden; border:1px solid var(--mbcc-line); border-radius:18px; color:inherit!important; text-decoration:none!important; margin:10px 0; }
 .video-card:focus-visible { outline:3px solid var(--mbcc-orange); outline-offset:3px; }
 .video-picture { aspect-ratio:16/9; position:relative; background:#142434; overflow:hidden; }

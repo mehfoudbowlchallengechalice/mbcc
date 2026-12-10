@@ -6,9 +6,13 @@ struct RootView: View {
     @Environment(\.scenePhase) private var scenePhase
     @State private var showConnection = false
 
+    private var isInitialLoading: Bool {
+        store.snapshot == nil && (store.isLoading || store.error == nil)
+    }
+
     var body: some View {
         TabView {
-            tab("Live", icon: "sportscourt", tag: "live") { LiveView() }
+            tab("Live", icon: "FootballField", tag: "live", isSystemImage: false) { LiveView() }
             tab("Standings", icon: "list.number", tag: "standings") { StandingsView() }
             tab("Bracket", icon: "trophy.fill", tag: "bracket") { PlayoffBracketView() }
             tab("Season", icon: "chart.xyaxis.line", tag: "season") { SeasonView() }
@@ -16,6 +20,10 @@ struct RootView: View {
             tab("Info", icon: "info.circle", tag: "info") { InformationView() }
         }
         .id(store.connectionIdentity)
+        .accessibilityHidden(isInitialLoading)
+        .overlay {
+            if isInitialLoading { MBCCLoadingView() }
+        }
         .sheet(isPresented: $showConnection) { ConnectionView() }
         .task {
             await store.refresh()
@@ -29,7 +37,7 @@ struct RootView: View {
         }
     }
 
-    private func tab<Content: View>(_ title: String, icon: String, tag: String,
+    private func tab<Content: View>(_ title: String, icon: String, tag: String, isSystemImage: Bool = true,
                                    @ViewBuilder content: () -> Content) -> some View {
         NavigationStack {
             Group {
@@ -37,8 +45,7 @@ struct RootView: View {
                     content()
                 } else {
                     VStack(spacing: 20) {
-                        if store.isLoading { ProgressView("Loading MBCC…") }
-                        else {
+                        if !isInitialLoading {
                             ContentUnavailableView("Connect to MBCC", systemImage: "network",
                                 description: Text(store.error ?? "Check your internet connection and try again."))
                             Button("Data Connection") { showConnection = true }.buttonStyle(.borderedProminent)
@@ -73,8 +80,31 @@ struct RootView: View {
                 }
             }
         }
-        .tabItem { Label(title, systemImage: icon) }
+        .tabItem {
+            if isSystemImage { Label(title, systemImage: icon) }
+            else { Label(title, image: icon) }
+        }
         .accessibilityIdentifier("tab_\(tag)")
+    }
+}
+
+struct MBCCLoadingView: View {
+    var body: some View {
+        ZStack {
+            Theme.navy.ignoresSafeArea()
+            Image("MBCCLogo")
+                .resizable()
+                .scaledToFit()
+                .frame(width: 240, height: 240)
+                .accessibilityLabel("MBCC logo")
+            ProgressView("Loading MBCC…")
+                .tint(.white)
+                .foregroundStyle(.white.opacity(0.8))
+                .offset(y: 166)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .ignoresSafeArea()
+        .accessibilityIdentifier("mbccLoadingScreen")
     }
 }
 
@@ -103,7 +133,7 @@ struct LiveView: View {
                         Label("Today’s Update", systemImage: "megaphone.fill")
                             .font(.headline).foregroundStyle(Theme.orange)
                         if let latest = data.updatePosts.first {
-                            UpdatePostView(update: latest, isLatest: true)
+                            UpdatePostView(update: latest, isLatest: true, isPreview: true)
                         } else {
                             Text("No update yet").font(.title3.bold())
                             Text("Check back here for the latest MBCC news and videos.")
@@ -200,6 +230,8 @@ struct PlayoffBracketView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
                     SectionHeading(title: "The road to the championship", caption: data.season)
+                    PlayoffAdvancementView()
+                    SectionHeading(title: "Scheduled playoff games")
                     if games.isEmpty {
                         EmptyCard(title: "The playoff bracket isn’t available yet",
                                   message: "Games will appear here when the schedule includes playoff rounds.")
@@ -262,6 +294,158 @@ struct PlayoffBracketView: View {
                     if let player, !players.contains(player) { self.player = nil }
                 }
         }
+    }
+}
+
+private struct PlayoffPathNode: Identifiable {
+    let round: Int
+    let slot: Int
+    let teams: [String]
+    let destination: String?
+
+    var id: String { "\(round)-\(slot)" }
+    var title: String {
+        round == 3 ? "Championship" : "\(["First round", "Quarterfinal", "Semifinal"][round]) \(slot + 1)"
+    }
+    var row: Double {
+        switch round {
+        case 2: return Double(slot * 2) + 0.5
+        case 3: return 1.5
+        default: return Double(slot)
+        }
+    }
+
+    // CFP seed paths, independent of kickoff order or a bowl's annual assignment.
+    // https://collegefootballplayoff.com/sports/2026/8/9/bracket-place-holder
+    static let bracket: [PlayoffPathNode] = {
+        let seeds = [(5, 12, 4), (8, 9, 1), (6, 11, 3), (7, 10, 2)]
+        let first = seeds.enumerated().map { index, seeds in
+            PlayoffPathNode(round: 0, slot: index,
+                            teams: ["No. \(seeds.0)", "No. \(seeds.1)"], destination: "1-\(index)")
+        }
+        let quarters = seeds.enumerated().map { index, seeds in
+            PlayoffPathNode(round: 1, slot: index,
+                            teams: ["No. \(seeds.2) · First-round bye", "First round \(index + 1) winner"],
+                            destination: "2-\(index / 2)")
+        }
+        let semis = (0..<2).map { index in
+            PlayoffPathNode(round: 2, slot: index,
+                            teams: ["Quarterfinal \(index * 2 + 1) winner", "Quarterfinal \(index * 2 + 2) winner"],
+                            destination: "3-0")
+        }
+        return first + quarters + semis + [
+            PlayoffPathNode(round: 3, slot: 0,
+                            teams: ["Semifinal 1 winner", "Semifinal 2 winner"], destination: nil)
+        ]
+    }()
+}
+
+private struct PlayoffPathPosition: LayoutValueKey {
+    static let defaultValue = SIMD2<Double>.zero
+}
+
+private struct PlayoffPathLayout: Layout {
+    private let columnWidth: CGFloat = 224
+    private let columnGap: CGFloat = 52
+    private let rowGap: CGFloat = 24
+
+    private func rowHeight(_ subviews: Subviews) -> CGFloat {
+        subviews.map { $0.sizeThatFits(ProposedViewSize(width: columnWidth, height: nil)).height }.max() ?? 0
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        CGSize(width: columnWidth * 4 + columnGap * 3, height: rowHeight(subviews) * 4 + rowGap * 3)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let height = rowHeight(subviews)
+        for view in subviews {
+            let position = view[PlayoffPathPosition.self]
+            let center = CGPoint(x: bounds.minX + CGFloat(position.x) * (columnWidth + columnGap) + columnWidth / 2,
+                                 y: bounds.minY + CGFloat(position.y) * (height + rowGap) + height / 2)
+            view.place(at: center, anchor: .center, proposal: ProposedViewSize(width: columnWidth, height: height))
+        }
+    }
+}
+
+private struct PlayoffPathBounds: PreferenceKey {
+    static let defaultValue: [String: Anchor<CGRect>] = [:]
+
+    static func reduce(value: inout [String: Anchor<CGRect>], nextValue: () -> [String: Anchor<CGRect>]) {
+        value.merge(nextValue(), uniquingKeysWith: { _, new in new })
+    }
+}
+
+private struct PlayoffAdvancementView: View {
+    private let nodes = PlayoffPathNode.bracket
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("12-team playoff path").font(.headline)
+            Text("Follow the lines from each game to its next matchup. Seeds 1–4 enter in the quarterfinals.")
+                .font(.caption).foregroundStyle(.secondary)
+            ScrollView(.horizontal) {
+                PlayoffPathLayout {
+                    ForEach(nodes) { node in
+                        VStack(alignment: .leading, spacing: 10) {
+                            HStack(spacing: 6) {
+                                if node.round == 3 { Image(systemName: "trophy.fill") }
+                                Text(node.title.uppercased()).tracking(1)
+                            }.font(.caption2.bold()).foregroundStyle(Theme.orange)
+                            Text(node.teams[0]).font(.subheadline.weight(.semibold))
+                            Divider()
+                            Text(node.teams[1]).font(.subheadline.weight(.semibold))
+                        }
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(14)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+                        .background(Theme.card, in: RoundedRectangle(cornerRadius: 16))
+                        .overlay {
+                            RoundedRectangle(cornerRadius: 16)
+                                .strokeBorder(Theme.orange.opacity(node.round == 3 ? 0.7 : 0.25), lineWidth: 1)
+                        }
+                        .anchorPreference(key: PlayoffPathBounds.self, value: .bounds) { [node.id: $0] }
+                        .layoutValue(key: PlayoffPathPosition.self, value: SIMD2(Double(node.round), node.row))
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel("\(node.title): \(node.teams[0]) versus \(node.teams[1])")
+                        .accessibilityHint(advancement(for: node))
+                    }
+                }
+                .backgroundPreferenceValue(PlayoffPathBounds.self) { anchors in
+                    GeometryReader { geometry in
+                        Path { path in
+                            for node in nodes {
+                                guard let destination = node.destination,
+                                      let sourceAnchor = anchors[node.id], let targetAnchor = anchors[destination] else { continue }
+                                let source = geometry[sourceAnchor]
+                                let target = geometry[targetAnchor]
+                                let midpoint = (source.maxX + target.minX) / 2
+                                path.move(to: CGPoint(x: source.maxX, y: source.midY))
+                                path.addLine(to: CGPoint(x: midpoint, y: source.midY))
+                                path.addLine(to: CGPoint(x: midpoint, y: target.midY))
+                                path.addLine(to: CGPoint(x: target.minX, y: target.midY))
+                                path.move(to: CGPoint(x: target.minX - 6, y: target.midY - 4))
+                                path.addLine(to: CGPoint(x: target.minX, y: target.midY))
+                                path.addLine(to: CGPoint(x: target.minX - 6, y: target.midY + 4))
+                            }
+                        }
+                        .stroke(Theme.orange, style: StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
+                    }
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+                }
+                .padding(.vertical, 4)
+            }
+            .environment(\.layoutDirection, .leftToRight)
+            .accessibilityIdentifier("playoffAdvancementPaths")
+            Text("Swipe sideways to follow the path to the title. These are seed paths; confirmed opponents and bowl assignments appear in the scheduled games below.")
+                .font(.caption).foregroundStyle(.secondary)
+        }
+    }
+
+    private func advancement(for node: PlayoffPathNode) -> String {
+        guard let destination = nodes.first(where: { $0.id == node.destination }) else { return "Winner is the national champion" }
+        return "Winner advances to \(destination.title)"
     }
 }
 
@@ -419,7 +603,7 @@ struct GameDetailView: View {
                 if let checks = game.fieldVerification {
                     Card {
                         Text("Compare with original entries").font(.headline)
-                        Text("Game verification checks kickoff and both opponents against unlive_games. Score verification checks both scores and their absolute difference against scores.")
+                        Text("Game verification checks the game name, kickoff and both opponents against unlive_games. Score verification checks both scores and their absolute difference against scores.")
                             .font(.caption).foregroundStyle(.secondary)
                         ForEach(BowlGame.checkedFields, id: \.key) { field in
                             if let check = checks[field.key] {
@@ -496,7 +680,7 @@ struct StandingsView: View {
         if let data = store.snapshot {
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
-                    SectionHeading(title: "The race for the chalice", caption: "\(data.players.count) players · \(data.completed) of \(data.games.count) games complete")
+                    SectionHeading(title: "The race/run/walk/crawl for the trophy", caption: "\(data.players.count) players · \(data.completed) of \(data.games.count) games complete")
                     Picker("Leaderboard", selection: $margin) {
                         Text("Correct picks").tag(false)
                         Text("Point difference").tag(true)
@@ -546,7 +730,7 @@ struct SeasonView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
                     HStack {
-                        SectionHeading(title: "How the season unfolds")
+                        SectionHeading(title: "CHARTS!!")
                         PlayerFilter(players: data.players, selected: $selected)
                     }
                     Card {
@@ -654,7 +838,7 @@ struct HistoryView: View {
             let players = Array(Set(data.history.map(\.player) + data.careers.map(\.player))).sorted()
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
-                    SectionHeading(title: "A tradition worth keeping", caption: "Mehfoud Bowl Challenge Chalice")
+                    SectionHeading(title: "Summaries going back over a decade", caption: "Mehfoud Bowl Challenge Chalice")
                     Card {
                         Picker("Player", selection: $player) {
                             Text("All Players").tag("All Players")
@@ -753,6 +937,7 @@ struct TodaysUpdateView: View {
 private struct UpdatePostView: View {
     let update: DailyUpdate
     let isLatest: Bool
+    var isPreview: Bool = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
@@ -765,7 +950,10 @@ private struct UpdatePostView: View {
                     .font(.subheadline).foregroundStyle(Theme.orange)
                 Text(update.title).font(isLatest ? .largeTitle.bold() : .title2.bold())
                 if !update.message.isEmpty {
-                    Text(update.message).font(.body).textSelection(.enabled)
+                    Text(update.message).font(.body)
+                        .lineLimit(isPreview ? 3 : nil)
+                        .truncationMode(.tail)
+                        .textSelection(.enabled)
                 }
             }
             if let video = update.video {
@@ -821,7 +1009,7 @@ struct InformationView: View {
             VStack(alignment: .leading, spacing: 20) {
                 Card {
                     Image(systemName: "trophy.fill").font(.largeTitle).foregroundStyle(Theme.orange)
-                    SectionHeading(title: "One chalice. All the bragging rights.")
+                    SectionHeading(title: "Decision making at its finest, with a name as good as it should be: MBCC")
                     Text("Pick the most games correctly to win. Root for your teams to win big—or lose by as little as possible—to build your point difference.")
                 }
                 SectionHeading(title: "Tiebreakers", caption: "In order, to decide first versus second")
@@ -833,7 +1021,7 @@ struct InformationView: View {
                         }
                     }
                 }
-                SectionHeading(title: "The winnings", caption: "Rules from the 2025–26 Streamlit app")
+                SectionHeading(title: "The winnings", caption: "Rules for the 2026-2027 MBCC aka MBCC 15 aka 15th Annual MBCC")
                 Card {
                     prize("First place", amount: "$300", detail: "Most correct picks, tiebreakers if needed, and a name on the trophy.")
                     Divider()

@@ -81,7 +81,7 @@ class StreamlitModuleReloadTests(unittest.TestCase):
                 app.radio(key="primary_nav_value").set_value("Info").run()
                 self.assertEqual([error.message for error in app.exception], [])
                 self.assertIn("The trophy cabinet", [heading.value for heading in app.subheader])
-                self.assertIn("Ties don’t count.", [caption.value for caption in app.caption])
+                self.assertIn("Ties aren't wins.", [caption.value for caption in app.caption])
         finally:
             importlib.reload(data)
             st.cache_data.clear()
@@ -273,7 +273,7 @@ class StreamlitAppTests(unittest.TestCase):
         self.assertIn("Player career breakdown", [heading.value for heading in self.app.subheader])
         self.page("Info")
         self.assertIn("The trophy cabinet", [heading.value for heading in self.app.subheader])
-        self.assertIn("Ties don’t count.", [caption.value for caption in self.app.caption])
+        self.assertIn("Ties aren't wins.", [caption.value for caption in self.app.caption])
 
     def test_blog_archive_and_game_detail_navigation(self):
         self.app.button(key="all_updates").click().run()
