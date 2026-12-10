@@ -171,14 +171,15 @@ def avatar(player):
     return f'<span class="avatar" aria-hidden="true">{esc(player[:1])}</span>'
 
 
-def post(update, latest=False):
+def post(update, latest=False, preview=False):
     if latest:
         st.markdown('<p class="eyebrow">LATEST UPDATE</p>', unsafe_allow_html=True)
     st.caption(date_label(update.get("publishedDate")))
     st.subheader(update.get("title") or "Today’s Update")
     if update.get("message"):
         message = esc(update["message"]).replace("\n", "<br>")
-        st.markdown(f'<div class="post-copy">{message}</div>', unsafe_allow_html=True)
+        copy_class = "post-copy post-preview" if preview else "post-copy"
+        st.markdown(f'<div class="{copy_class}">{message}</div>', unsafe_allow_html=True)
     video = data.youtube_video(update.get("youtubeURL"))
     if video:
         label = esc(f'Watch {update.get("title", "the update")} on YouTube')
@@ -304,7 +305,7 @@ def live_view(snapshot):
     with card("latest_update"):
         st.markdown('<p class="eyebrow">◖ TODAY’S UPDATE</p>', unsafe_allow_html=True)
         if posts:
-            post(posts[0], latest=True)
+            post(posts[0], latest=True, preview=True)
         else:
             st.subheader("No update yet")
             st.write("Check back here for the latest MBCC news and videos.")
