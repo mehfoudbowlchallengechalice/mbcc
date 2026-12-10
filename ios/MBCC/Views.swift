@@ -230,8 +230,6 @@ struct PlayoffBracketView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
                     SectionHeading(title: "The road to the championship", caption: data.season)
-                    PlayoffAdvancementView()
-                    SectionHeading(title: "Scheduled playoff games")
                     if games.isEmpty {
                         EmptyCard(title: "The playoff bracket isn’t available yet",
                                   message: "Games will appear here when the schedule includes playoff rounds.")
@@ -239,37 +237,11 @@ struct PlayoffBracketView: View {
                         Picker("Show picks for", selection: $player) {
                             Text("Results only").tag(nil as String?)
                             ForEach(data.players, id: \.self) { PlayerName(player: $0).tag(Optional($0)) }
-                        }.pickerStyle(.menu)
+                        }.pickerStyle(.menu).accessibilityIdentifier("bracketPlayer")
                         Text("\(games.filter(\.isFinal).count) of \(games.count) playoff games complete · Swipe sideways to see every round.")
                             .font(.caption).foregroundStyle(.secondary)
-                        ScrollView(.horizontal) {
-                            HStack(alignment: .top, spacing: 20) {
-                                ForEach(data.playoffRounds) { round in
-                                    VStack(alignment: .leading, spacing: 16) {
-                                        VStack(alignment: .leading, spacing: 6) {
-                                            Text("ROUND \(round.rawValue + 1)").font(.caption2.bold()).tracking(2)
-                                                .foregroundStyle(Theme.orange)
-                                            Text(round.title).font(.title3.bold())
-                                            Rectangle().fill(Theme.orange).frame(height: 2)
-                                        }
-                                        let entries = data.playoffGames(in: round)
-                                        if entries.isEmpty {
-                                            EmptyCard(title: "Awaiting the schedule", message: "This round will appear when games are added.")
-                                        }
-                                        ForEach(entries) { game in
-                                            NavigationLink {
-                                                GameDetailView(game: game)
-                                            } label: {
-                                                PlayoffGameCard(game: game, player: player)
-                                            }.buttonStyle(.plain)
-                                                .accessibilityHint("Opens game details and everyone’s picks")
-                                        }
-                                    }.frame(width: 280)
-                                }
-                            }.padding(.vertical, 4)
-                        }
-                        .accessibilityIdentifier("playoffBracket")
-                        Text("Matchups update with the published schedule. Games are shown in kickoff order within each round.")
+                        FilledPlayoffBracket(data: data, player: player)
+                        Text("Follow the arrows to see where each winner advances. Matchups and scores update with the published schedule.")
                             .font(.caption).foregroundStyle(.secondary)
                         if data.playoffGames(in: .championship).count == 1,
                            let final = data.playoffGames(in: .championship).first, final.isFinal, let winner = final.winner {
@@ -297,128 +269,89 @@ struct PlayoffBracketView: View {
     }
 }
 
-private struct PlayoffPathNode: Identifiable {
-    let round: Int
-    let slot: Int
-    let teams: [String]
-    let destination: String?
-
-    var id: String { "\(round)-\(slot)" }
-    var title: String {
-        round == 3 ? "Championship" : "\(["First round", "Quarterfinal", "Semifinal"][round]) \(slot + 1)"
-    }
-    var row: Double {
-        switch round {
-        case 2: return Double(slot * 2) + 0.5
-        case 3: return 1.5
-        default: return Double(slot)
-        }
-    }
-
-    // CFP seed paths, independent of kickoff order or a bowl's annual assignment.
-    // https://collegefootballplayoff.com/sports/2026/8/9/bracket-place-holder
-    static let bracket: [PlayoffPathNode] = {
-        let seeds = [(5, 12, 4), (8, 9, 1), (6, 11, 3), (7, 10, 2)]
-        let first = seeds.enumerated().map { index, seeds in
-            PlayoffPathNode(round: 0, slot: index,
-                            teams: ["No. \(seeds.0)", "No. \(seeds.1)"], destination: "1-\(index)")
-        }
-        let quarters = seeds.enumerated().map { index, seeds in
-            PlayoffPathNode(round: 1, slot: index,
-                            teams: ["No. \(seeds.2) · First-round bye", "First round \(index + 1) winner"],
-                            destination: "2-\(index / 2)")
-        }
-        let semis = (0..<2).map { index in
-            PlayoffPathNode(round: 2, slot: index,
-                            teams: ["Quarterfinal \(index * 2 + 1) winner", "Quarterfinal \(index * 2 + 2) winner"],
-                            destination: "3-0")
-        }
-        return first + quarters + semis + [
-            PlayoffPathNode(round: 3, slot: 0,
-                            teams: ["Semifinal 1 winner", "Semifinal 2 winner"], destination: nil)
-        ]
-    }()
-}
-
-private struct PlayoffPathPosition: LayoutValueKey {
+private struct PlayoffGamePosition: LayoutValueKey {
     static let defaultValue = SIMD2<Double>.zero
 }
 
-private struct PlayoffPathLayout: Layout {
-    private let columnWidth: CGFloat = 224
-    private let columnGap: CGFloat = 52
+private struct PlayoffGameLayout: Layout {
+    private let width: CGFloat = 280
+    private let gap: CGFloat = 52
     private let rowGap: CGFloat = 24
 
-    private func rowHeight(_ subviews: Subviews) -> CGFloat {
-        subviews.map { $0.sizeThatFits(ProposedViewSize(width: columnWidth, height: nil)).height }.max() ?? 0
+    private func height(_ subviews: Subviews) -> CGFloat {
+        subviews.map { $0.sizeThatFits(ProposedViewSize(width: width, height: nil)).height }.max() ?? 0
     }
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        CGSize(width: columnWidth * 4 + columnGap * 3, height: rowHeight(subviews) * 4 + rowGap * 3)
+        let rows = max(4, (subviews.map { $0[PlayoffGamePosition.self].y }.max() ?? 0) + 1)
+        return CGSize(width: width * 4 + gap * 3, height: height(subviews) * CGFloat(rows) + rowGap * CGFloat(rows - 1))
     }
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        let height = rowHeight(subviews)
+        let cardHeight = height(subviews)
         for view in subviews {
-            let position = view[PlayoffPathPosition.self]
-            let center = CGPoint(x: bounds.minX + CGFloat(position.x) * (columnWidth + columnGap) + columnWidth / 2,
-                                 y: bounds.minY + CGFloat(position.y) * (height + rowGap) + height / 2)
-            view.place(at: center, anchor: .center, proposal: ProposedViewSize(width: columnWidth, height: height))
+            let position = view[PlayoffGamePosition.self]
+            let center = CGPoint(x: bounds.minX + CGFloat(position.x) * (width + gap) + width / 2,
+                                 y: bounds.minY + CGFloat(position.y) * (cardHeight + rowGap) + cardHeight / 2)
+            view.place(at: center, anchor: .center, proposal: ProposedViewSize(width: width, height: cardHeight))
         }
     }
 }
 
-private struct PlayoffPathBounds: PreferenceKey {
+private struct PlayoffGameBounds: PreferenceKey {
     static let defaultValue: [String: Anchor<CGRect>] = [:]
-
     static func reduce(value: inout [String: Anchor<CGRect>], nextValue: () -> [String: Anchor<CGRect>]) {
         value.merge(nextValue(), uniquingKeysWith: { _, new in new })
     }
 }
 
-private struct PlayoffAdvancementView: View {
-    private let nodes = PlayoffPathNode.bracket
+private struct FilledPlayoffBracket: View {
+    let data: Snapshot
+    let player: String?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("12-team playoff path").font(.headline)
-            Text("Follow the lines from each game to its next matchup. Seeds 1–4 enter in the quarterfinals.")
-                .font(.caption).foregroundStyle(.secondary)
-            ScrollView(.horizontal) {
-                PlayoffPathLayout {
-                    ForEach(nodes) { node in
-                        VStack(alignment: .leading, spacing: 10) {
-                            HStack(spacing: 6) {
-                                if node.round == 3 { Image(systemName: "trophy.fill") }
-                                Text(node.title.uppercased()).tracking(1)
-                            }.font(.caption2.bold()).foregroundStyle(Theme.orange)
-                            Text(node.teams[0]).font(.subheadline.weight(.semibold))
-                            Divider()
-                            Text(node.teams[1]).font(.subheadline.weight(.semibold))
-                        }
-                        .fixedSize(horizontal: false, vertical: true)
-                        .padding(14)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-                        .background(Theme.card, in: RoundedRectangle(cornerRadius: 16))
-                        .overlay {
-                            RoundedRectangle(cornerRadius: 16)
-                                .strokeBorder(Theme.orange.opacity(node.round == 3 ? 0.7 : 0.25), lineWidth: 1)
-                        }
-                        .anchorPreference(key: PlayoffPathBounds.self, value: .bounds) { [node.id: $0] }
-                        .layoutValue(key: PlayoffPathPosition.self, value: SIMD2(Double(node.round), node.row))
-                        .accessibilityElement(children: .ignore)
-                        .accessibilityLabel("\(node.title): \(node.teams[0]) versus \(node.teams[1])")
-                        .accessibilityHint(advancement(for: node))
+        let nodes = data.playoffBracketNodes
+        ScrollView(.horizontal) {
+            VStack(alignment: .leading, spacing: 16) {
+                HStack(alignment: .top, spacing: 52) {
+                    ForEach(data.playoffRounds) { round in
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text("ROUND \(round.rawValue + 1)").font(.caption2.bold()).tracking(2)
+                                .foregroundStyle(Theme.orange)
+                            Text(round.title).font(.title3.bold())
+                            Rectangle().fill(Theme.orange).frame(height: 2)
+                            if data.playoffGames(in: round).isEmpty {
+                                Text("Awaiting the schedule").font(.caption).foregroundStyle(.secondary)
+                            }
+                        }.frame(width: 280)
                     }
                 }
-                .backgroundPreferenceValue(PlayoffPathBounds.self) { anchors in
+                PlayoffGameLayout {
+                    ForEach(nodes) { node in
+                        let destination = nodes.first { $0.id == node.destinationID }
+                        let advancement = destination.map { "Winner → " + $0.game.name }
+                            ?? (node.round == 3 ? "Winner is the national champion" : nil)
+                        NavigationLink {
+                            GameDetailView(game: node.game)
+                        } label: {
+                            PlayoffGameCard(game: node.game, player: player, advancement: advancement)
+                                .frame(maxHeight: .infinity, alignment: .top)
+                                .background(Theme.card, in: RoundedRectangle(cornerRadius: 22))
+                        }
+                        .buttonStyle(.plain)
+                        .anchorPreference(key: PlayoffGameBounds.self, value: .bounds) { [node.id: $0] }
+                        .layoutValue(key: PlayoffGamePosition.self, value: SIMD2(Double(node.round), node.row))
+                        .accessibilityIdentifier("playoffGame-" + node.id)
+                        .accessibilityHint("Opens game details and everyone’s picks")
+                    }
+                }
+                .backgroundPreferenceValue(PlayoffGameBounds.self) { anchors in
                     GeometryReader { geometry in
                         Path { path in
                             for node in nodes {
-                                guard let destination = node.destination,
+                                guard let destination = node.destinationID,
                                       let sourceAnchor = anchors[node.id], let targetAnchor = anchors[destination] else { continue }
-                                let source = geometry[sourceAnchor]
-                                let target = geometry[targetAnchor]
+                                let source = geometry[sourceAnchor], target = geometry[targetAnchor]
                                 let midpoint = (source.maxX + target.minX) / 2
                                 path.move(to: CGPoint(x: source.maxX, y: source.midY))
                                 path.addLine(to: CGPoint(x: midpoint, y: source.midY))
@@ -430,22 +363,12 @@ private struct PlayoffAdvancementView: View {
                             }
                         }
                         .stroke(Theme.orange, style: StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
-                    }
-                    .allowsHitTesting(false)
-                    .accessibilityHidden(true)
+                    }.allowsHitTesting(false).accessibilityHidden(true)
                 }
-                .padding(.vertical, 4)
-            }
-            .environment(\.layoutDirection, .leftToRight)
-            .accessibilityIdentifier("playoffAdvancementPaths")
-            Text("Swipe sideways to follow the path to the title. These are seed paths; confirmed opponents and bowl assignments appear in the scheduled games below.")
-                .font(.caption).foregroundStyle(.secondary)
+            }.padding(.vertical, 4)
         }
-    }
-
-    private func advancement(for node: PlayoffPathNode) -> String {
-        guard let destination = nodes.first(where: { $0.id == node.destination }) else { return "Winner is the national champion" }
-        return "Winner advances to \(destination.title)"
+        .environment(\.layoutDirection, .leftToRight)
+        .accessibilityIdentifier("playoffBracket")
     }
 }
 
@@ -546,6 +469,7 @@ private struct PlayoffStandingsTable: View {
 private struct PlayoffGameCard: View {
     let game: BowlGame
     let player: String?
+    let advancement: String?
 
     var body: some View {
         Card {
@@ -569,6 +493,10 @@ private struct PlayoffGameCard: View {
                     Label(pick == game.winner ? "Correct" : "Incorrect", systemImage: pick == game.winner ? "checkmark" : "xmark")
                         .font(.caption).foregroundStyle(pick == game.winner ? Color.green : Color.red)
                 }
+            }
+            if let advancement {
+                Divider()
+                Text(advancement).font(.caption).foregroundStyle(Theme.orange)
             }
         }
     }

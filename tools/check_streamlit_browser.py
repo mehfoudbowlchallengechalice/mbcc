@@ -51,12 +51,14 @@ def main():
              + [f"College Football Playoff Quarterfinal at the {bowl} Bowl" for bowl in ("Fiesta", "Cotton", "Rose", "Peach")]
              + [f"College Football Playoff Semifinal at the {bowl} Bowl" for bowl in ("Orange", "Sugar")]
              + ["College Football Playoff National Championship"])
+    slots = ["FR_8_9", "FR_6_11", "FR_5_12", "FR_7_10", "QF_2", "QF_3", "QF_4", "QF_1", "SF_1_4", "SF_2_3", "FINAL"]
     for index, name in enumerate(names):
         game = copy.deepcopy(fixture["games"][0])
         game.update(id=f"playoff-{index}", name=name, startTime=f"2026-12-{index + 1:02d}T20:00:00-05:00",
                     homeTeam="Virginia Tech" if index < 8 else "TBD", awayTeam="Tulane" if index < 8 else "TBD",
                     homeScore=0 if index < 4 else None, awayScore=7 if index < 4 else None,
                     winner="Tulane" if index < 4 else None, picks={player: "Tulane" for player in fixture["players"]})
+        game["playoffSlot"] = slots[index]
         fixture["games"].append(game)
     temporary = tempfile.TemporaryDirectory(prefix="mbcc-browser-checks-")
     process = None
@@ -145,28 +147,17 @@ def main():
                     assert bounds["y"] + bounds["height"] <= height + 1, bounds
                     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), screen
                     if screen == "Bracket":
-                        paths = page.get_by_role("region", name="Playoff advancement paths", exact=True)
-                        paths.wait_for()
-                        assert paths.locator(".seed-path-node").count() == 11
-                        assert paths.locator(".seed-path-lines path").count() == 10
-                        assert paths.evaluate("el => el.scrollWidth > el.clientWidth")
-                        paths.focus()
-                        page.keyboard.press("End")
-                        paths.evaluate("el => el.scrollLeft = el.scrollWidth")
-                        page.get_by_role("article", name="Championship: Semifinal 1 winner versus Semifinal 2 winner. Winner is the national champion.", exact=True).wait_for()
-                        # The line canvas and cards grow together when text is enlarged.
-                        grid = paths.locator(".seed-path-grid")
-                        normal_height = grid.bounding_box()["height"]
-                        paths.locator(".seed-path-team").evaluate_all("els => els.forEach(el => el.style.fontSize = '24px')")
-                        assert grid.bounding_box()["height"] > normal_height
-                        assert abs(paths.locator(".seed-path-lines").bounding_box()["height"] - grid.bounding_box()["height"]) < 1
-                        assert paths.locator(".seed-path-node").evaluate_all("els => els.every(el => el.scrollHeight <= el.clientHeight + 1)")
-                        paths.locator(".seed-path-team").evaluate_all("els => els.forEach(el => el.style.removeProperty('font-size'))")
-                        paths.evaluate("el => el.scrollLeft = 0")
+                        assert page.get_by_role("region", name="Playoff advancement paths", exact=True).count() == 0
+                        assert page.locator(".bracket-scroll").count() == 1
                         page.locator(".bracket-game").first.wait_for()
                         page.get_by_test_id("stDataFrame").wait_for()
                         assert page.locator(".bracket-game").count() == 11
                         assert page.locator(".bracket-round").count() == 4
+                        assert page.locator(".bracket-lines path").count() == 10
+                        assert page.locator('.bracket-lines path[data-from="playoff-0"][data-to="playoff-7"]').count() == 1
+                        assert page.locator('.bracket-lines path[data-from="playoff-4"][data-to="playoff-9"]').count() == 1
+                        # Uniform grid rows keep connectors centered as pick text grows.
+                        assert page.locator(".bracket-game").evaluate_all("els => els.every(el => el.scrollHeight <= el.clientHeight + 1)")
                         page.get_by_test_id("stSelectbox").filter(has_text="Show picks for").get_by_text("Results only", exact=True).wait_for()
                         assert page.locator(".bracket-round-title").first.evaluate("el => getComputedStyle(el).fontSize") == "19px"
                         region = page.get_by_role("region", name="Playoff bracket by round")
@@ -174,8 +165,28 @@ def main():
                         for name in ["Live", "Standings", "Bracket", "Season", "History", "Info"]:
                             item = nav.get_by_text(name, exact=True).bounding_box()
                             assert item and item["x"] >= 0 and item["x"] + item["width"] <= width, item
+                        page.get_by_test_id("stSelectbox").filter(has_text="Show picks for").locator('[data-baseweb="select"]').click()
+                        page.get_by_role("option", name="Christopher", exact=True).click()
+                        page.locator(".bracket-pick").first.wait_for()
+                        assert page.locator(".bracket-pick").count() == 11
+                        assert page.locator(".bracket-lines path").count() == 10
+                        check_lines = """() => [...document.querySelectorAll('.bracket-lines path')].every(path => {
+                            const numbers = path.getAttribute('d').match(/-?\d+(?:\.\d+)?/g).map(Number);
+                            const matrix = path.ownerSVGElement.getScreenCTM();
+                            const start = new DOMPoint(numbers[0], numbers[1]).matrixTransform(matrix);
+                            const end = new DOMPoint(numbers[4], numbers[3]).matrixTransform(matrix);
+                            const cards = [...document.querySelectorAll('[data-game-id]')];
+                            const source = cards.find(el => el.dataset.gameId === path.dataset.from).getBoundingClientRect();
+                            const target = cards.find(el => el.dataset.gameId === path.dataset.to).getBoundingClientRect();
+                            return Math.abs(start.x - source.right) < 2 && Math.abs(start.y - (source.top + source.height / 2)) < 2
+                                && Math.abs(end.x - target.left) < 2 && Math.abs(end.y - (target.top + target.height / 2)) < 2;
+                        })"""
+                        assert page.evaluate(check_lines)
+                        page.locator(".bracket-game p").evaluate_all("els => els.forEach(el => el.style.fontSize = '24px')")
+                        assert page.evaluate(check_lines)
+                        assert page.locator(".bracket-game").evaluate_all("els => els.every(el => el.scrollHeight <= el.clientHeight + 1)")
+                        page.locator(".bracket-game p").evaluate_all("els => els.forEach(el => el.style.removeProperty('font-size'))")
                         region.focus()
-                        page.keyboard.press("ArrowRight")
                         region.evaluate("el => el.scrollLeft = 0")
                         page.get_by_test_id("stMain").evaluate("el => el.scrollTop = 0")
                         page.locator("h1").first.scroll_into_view_if_needed()

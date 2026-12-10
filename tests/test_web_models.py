@@ -13,12 +13,14 @@ def playoff_fixture(snapshot):
              + ["College Football Playoff Semifinal at the " + bowl + " Bowl" for bowl in ("Orange", "Sugar")]
              + ["College Football Playoff National Championship Presented by AT&T"])
     games = []
+    events = ["401874295", "401874296", "401874297", "401874298", "401874299", "401874320", "401874321", "401874342", "401874300", "401874301", "401874322"]
     for index, name in enumerate(names):
         game = copy.deepcopy(snapshot["games"][0])
         game.update(id="playoff-" + str(index), name=name, startTime=f"2026-12-{index + 1:02d}T20:00:00-05:00",
                     homeTeam="Virginia Tech" if index < 8 else "TBD", awayTeam="Tulane" if index < 8 else "TBD",
                     homeScore=0 if index < 4 else None, awayScore=7 if index < 4 else None,
                     winner="Tulane" if index < 4 else None, picks={"Christopher": "Tulane", "Elise": "Virginia Tech"})
+        game["espnID"] = events[index]
         games.append(game)
     snapshot["games"] += list(reversed(games))
     return snapshot
@@ -170,6 +172,47 @@ class WebModelTests(unittest.TestCase):
                                ("CFP Semi-final", 2), ("CFP National Championship", 3)]:
             self.assertEqual(playoffs.playoff_round(name), expected)
         self.assertTrue(all(not games for _, games in playoffs.playoff_games(self.snapshot)))
+
+    def test_bracket_connects_verified_events_independent_of_kickoff_order(self):
+        fixture = playoff_fixture(self.snapshot)
+        nodes = playoffs.bracket_nodes(fixture)
+        expected = {0: 7, 1: 5, 2: 6, 3: 4, 4: 9, 5: 9, 6: 8, 7: 8, 8: 10, 9: 10}
+        self.assertEqual({node["game"]["id"]: node["destination"] for node in nodes},
+                         {**{f"playoff-{source}": f"playoff-{target}" for source, target in expected.items()},
+                          "playoff-10": None})
+        self.assertEqual([node["game"]["id"] for node in nodes[:4]],
+                         ["playoff-2", "playoff-0", "playoff-1", "playoff-3"])
+        self.assertEqual(playoffs.bracket_lines_html(nodes).count("<path "), 10)
+        # A renamed game or completed matchup keeps its event's path.
+        game = next(game for game in fixture["games"] if game["id"] == "playoff-2")
+        game.update(id="renamed-event", homeTeam="New opponent", startTime="2026-12-29T20:00:00-05:00")
+        self.assertEqual(next(node for node in playoffs.bracket_nodes(fixture) if node["game"]["id"] == "renamed-event")["destination"], "playoff-6")
+
+    def test_bracket_does_not_guess_unmapped_missing_or_duplicate_slots(self):
+        fixture = playoff_fixture(self.snapshot)
+        games = fixture["games"]
+        first = next(game for game in games if game["id"] == "playoff-0")
+        first["espnID"] = "unknown"
+        self.assertIsNone(playoffs.playoff_slot(first))
+        first["playoffSlot"] = "FR_8_9"
+        self.assertEqual(playoffs.playoff_slot(first), "FR_8_9")
+        first["playoffSlot"] = "QF_1"
+        self.assertIsNone(playoffs.playoff_slot(first))
+        first["playoffSlot"] = None
+        first["espnID"] = "401874295"
+        first["startTime"] = "2027-12-18T20:00:00-05:00"
+        self.assertIsNone(playoffs.playoff_slot(first))
+        first["startTime"] = "2026-12-18T20:00:00-05:00"
+        duplicate = copy.deepcopy(first)
+        duplicate["id"] = "duplicate"
+        games.append(duplicate)
+        nodes = playoffs.bracket_nodes(fixture)
+        self.assertEqual(len(nodes), 12)
+        self.assertTrue(all(node["destination"] is None for node in nodes if node["game"]["id"] in {"duplicate", "playoff-0"}))
+        games[:] = [game for game in games if game["id"] not in {"duplicate", "playoff-7"}]
+        nodes = playoffs.bracket_nodes(fixture)
+        self.assertIsNone(next(node for node in nodes if node["game"]["id"] == "playoff-0")["destination"])
+        self.assertEqual(playoffs.bracket_lines_html(nodes).count("<path "), 8)
 
     def test_playoff_history_is_optional_and_sorts_historical_totals(self):
         self.assertEqual(playoffs.playoff_standings(self.snapshot), [])

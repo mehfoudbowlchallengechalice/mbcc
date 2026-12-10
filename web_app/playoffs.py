@@ -7,49 +7,77 @@ from web_app.data import parse_time
 PLAYOFF_ROUNDS = ("First round", "Quarterfinals", "Semifinals", "Championship")
 
 
-def advancement_paths_html():
-    """The CFP seed paths, independent of unconfirmed bowl assignments.
+# Verified 2026–27 CFP bracket, keyed by ESPN event rather than kickoff order.
+# https://collegefootballplayoff.com/sports/2026/8/9/bracket
+# slot: (round, position, next slot, ESPN event)
+PLAYOFF_PATHS = {
+    "FR_5_12": (0, 0, "QF_4", "401874297"),
+    "FR_8_9": (0, 1, "QF_1", "401874295"),
+    "FR_6_11": (0, 2, "QF_3", "401874296"),
+    "FR_7_10": (0, 3, "QF_2", "401874298"),
+    "QF_4": (1, 0, "SF_1_4", "401874321"),
+    "QF_1": (1, 1, "SF_1_4", "401874342"),
+    "QF_3": (1, 2, "SF_2_3", "401874320"),
+    "QF_2": (1, 3, "SF_2_3", "401874299"),
+    "SF_1_4": (2, 0, "FINAL", "401874300"),
+    "SF_2_3": (2, 1, "FINAL", "401874301"),
+    "FINAL": (3, 0, None, "401874322"),
+}
 
-    Source: https://collegefootballplayoff.com/sports/2026/8/9/bracket-place-holder
-    SVG lines sit behind a text grid so labels can wrap and grow with browser text.
-    """
-    seeds = ((5, 12, 4), (8, 9, 1), (6, 11, 3), (7, 10, 2))
+
+def playoff_slot(game):
+    round_index = playoff_round(game["name"])
+    explicit = game.get("playoffSlot")
+    if isinstance(explicit, str) and explicit in PLAYOFF_PATHS and PLAYOFF_PATHS[explicit][0] == round_index:
+        return explicit
+    event = game.get("espnID") or game["id"].removeprefix("espn:")
+    if "2026-07-01" <= game["startTime"][:10] < "2027-07-01":
+        return next((slot for slot, (stage, _, _, identifier) in PLAYOFF_PATHS.items()
+                     if identifier == event and stage == round_index), None)
+    return None
+
+
+def bracket_nodes(snapshot):
+    """Place actual games on their paths; never infer feeders from date order."""
+    games = [game for _, entries in playoff_games(snapshot) for game in entries]
+    slots = [playoff_slot(game) for game in games]
+    unique = {slot: game for slot, game in zip(slots, games) if slot and slots.count(slot) == 1}
     nodes = []
-    for index, (higher, lower, bye) in enumerate(seeds):
-        nodes.append((0, index * 2 + 1, f"First round {index + 1}",
-                      f"No. {higher}", f"No. {lower}", f"Quarterfinal {index + 1}"))
-        nodes.append((1, index * 2 + 1, f"Quarterfinal {index + 1}",
-                      f"No. {bye} · First-round bye", f"First round {index + 1} winner", f"Semifinal {index // 2 + 1}"))
-    for index in range(2):
-        nodes.append((2, index * 4 + 2, f"Semifinal {index + 1}",
-                      f"Quarterfinal {index * 2 + 1} winner", f"Quarterfinal {index * 2 + 2} winner", "Championship"))
-    nodes.append((3, 4, "Championship", "Semifinal 1 winner", "Semifinal 2 winner", None))
+    for stage, (_, entries) in enumerate(playoff_games(snapshot)):
+        occupied = {PLAYOFF_PATHS[slot][1] for slot in unique if PLAYOFF_PATHS[slot][0] == stage}
+        for game in entries:
+            slot = playoff_slot(game)
+            path = PLAYOFF_PATHS[slot] if slot in unique else None
+            if path:
+                position = path[1]
+            else:
+                position = next(index for index in range(len(entries) + 4) if index not in occupied)
+                occupied.add(position)
+            row = position * (4 if stage == 2 else 2) + (3 if stage == 3 else 1 if stage == 2 else 0)
+            target = unique.get(path[2]) if path else None
+            nodes.append(dict(game=game, round=stage, row=row,
+                              destination=target["id"] if target else None))
+    return sorted(nodes, key=lambda node: (node["round"], node["row"]))
 
-    # The grid uses eight equal rows. These y coordinates follow row centers;
-    # preserveAspectRatio=none keeps the lines aligned as text height changes.
-    connectors = []
-    for column, source_rows, target_rows in (
-        (0, (100, 300, 500, 700), (100, 300, 500, 700)),
-        (1, (100, 300, 500, 700), (200, 200, 600, 600)),
-        (2, (200, 600), (400, 400)),
-    ):
-        start = column * 276 + 224
+
+def bracket_lines_html(nodes):
+    """Scale the line canvas with the grid so text and picks can change height."""
+    by_id = {node["game"]["id"]: node for node in nodes}
+    paths = []
+    for node in nodes:
+        target = by_id.get(node["destination"])
+        if not target:
+            continue
+        start = node["round"] * 302 + 250
         end = start + 52
-        middle = start + 26
-        for source, target in zip(source_rows, target_rows):
-            connectors.append(f'<path d="M {start} {source} H {middle} V {target} H {end} '
-                              f'M {end - 6} {target - 6} L {end} {target} L {end - 6} {target + 6}"/>')
-    svg = ('<svg class="seed-path-lines" viewBox="0 0 1052 800" preserveAspectRatio="none" aria-hidden="true" focusable="false">'
-           + ''.join(connectors) + '</svg>')
-    cards = []
-    for column, row, title, first, second, destination in sorted(nodes):
-        advancement = f"Winner advances to {destination}." if destination else "Winner is the national champion."
-        label = escape(f"{title}: {first} versus {second}. {advancement}", quote=True)
-        cards.append(f'<article class="seed-path-node" style="grid-column:{column + 1};grid-row:{row}/span 2" aria-label="{label}">'
-                     f'<p class="eyebrow">{escape(title)}</p><p class="seed-path-team">{escape(first)}</p>'
-                     f'<p class="seed-path-team">{escape(second)}</p></article>')
-    return ('<div class="bracket-scroll" role="region" aria-label="Playoff advancement paths" tabindex="0">'
-            '<div class="seed-path-grid">' + svg + ''.join(cards) + '</div></div>')
+        source_y, target_y = (node["row"] + 1) * 100, (target["row"] + 1) * 100
+        paths.append(f'<path data-from="{escape(node["game"]["id"], quote=True)}" '
+                     f'data-to="{escape(target["game"]["id"], quote=True)}" '
+                     f'd="M {start} {source_y} H {start + 26} V {target_y} H {end} '
+                     f'M {end - 6} {target_y - 6} L {end} {target_y} L {end - 6} {target_y + 6}"/>')
+    height = max([8] + [node["row"] + 2 for node in nodes]) * 100
+    return (f'<svg class="bracket-lines" viewBox="0 0 1156 {height}" preserveAspectRatio="none" '
+            'aria-hidden="true" focusable="false">' + ''.join(paths) + '</svg>')
 
 
 def playoff_round(name):

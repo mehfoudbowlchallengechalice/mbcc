@@ -77,7 +77,7 @@ def ensure_playoff_helpers():
 
     def ready():
         return all(callable(getattr(playoffs, name, None)) for name in
-                   ("advancement_paths_html", "playoff_games", "playoff_standings"))
+                   ("playoff_games", "playoff_standings", "bracket_nodes", "bracket_lines_html"))
 
     if ready():
         return
@@ -391,11 +391,6 @@ def bracket_view(snapshot, *, users_loaded):
 def bracket_games_view(snapshot):
     st.subheader("The road to the championship")
     st.caption(snapshot["season"])
-    st.subheader("12-team playoff path")
-    st.caption("Follow the lines from each game to its next matchup. Seeds 1–4 enter in the quarterfinals.")
-    st.markdown(playoffs.advancement_paths_html(), unsafe_allow_html=True)
-    st.caption("Swipe or scroll sideways to follow the path to the title. These are seed paths; confirmed opponents and bowl assignments appear in the scheduled games below.")
-    st.subheader("Scheduled playoff games")
     rounds = playoffs.playoff_games(snapshot)
     games = [game for _, entries in rounds for game in entries]
     if not games:
@@ -410,14 +405,16 @@ def bracket_games_view(snapshot):
     st.session_state.bracket_saved_player = player
     completed = sum(data.is_final(game) for game in games)
     st.caption(f"{completed} of {len(games)} playoff games complete · Swipe or scroll sideways to see every round.")
-    # The source has rounds, but no seed or feeder-game relationships. Keep
-    # games in kickoff order; do not draw invented game-to-game connections.
-    columns = []
+    nodes = playoffs.bracket_nodes(snapshot)
+    by_id = {node["game"]["id"]: node for node in nodes}
+    headings, columns = [], []
     for index, (title, entries) in enumerate(rounds):
         cards = []
-        for game in entries:
+        for node in [node for node in nodes if node["round"] == index]:
+            game = node["game"]
+            position = f'grid-column:{index + 1};grid-row:{node["row"] + 1}/span 2'
             status = (game.get("live") or {}).get("status", "final" if data.is_final(game) else "scheduled").upper()
-            lines = [f'<article class="bracket-game"><p class="eyebrow">{esc(status)}</p><h3>{esc(game["name"])}</h3>']
+            lines = [f'<article class="bracket-game" style="{position}" data-game-id="{esc(game["id"])}"><p class="eyebrow">{esc(status)}</p><h3>{esc(game["name"])}</h3>']
             for side in ("away", "home"):
                 team = game[side + "Team"]
                 won = data.is_final(game) and team == game.get("winner")
@@ -433,13 +430,20 @@ def bracket_games_view(snapshot):
                     correct = pick == game["winner"]
                     result, style = (" · ✓ Correct", "correct") if correct else (" · ✕ Incorrect", "incorrect")
                 lines.append(f'<p class="bracket-pick {style}">Pick: <strong>{esc(pick or "No pick")}</strong>{result}</p>')
+            destination = by_id.get(node["destination"])
+            if destination:
+                lines.append(f'<p class="bracket-advance">Winner → {esc(destination["game"]["name"])}</p>')
+            elif index == 3:
+                lines.append('<p class="bracket-advance">Winner is the national champion</p>')
             lines.append('</article>')
             cards.append(''.join(lines))
         if not entries:
-            cards.append('<div class="bracket-game muted">Awaiting the schedule</div>')
-        columns.append(f'<section class="bracket-round"><div class="bracket-round-heading" role="heading" aria-level="2"><p class="eyebrow">ROUND {index + 1}</p><p class="bracket-round-title">{esc(title)}</p></div><div class="bracket-matchups">{"".join(cards)}</div></section>')
-    st.markdown(f'<div class="bracket-scroll" role="region" aria-label="Playoff bracket by round" tabindex="0"><div class="playoff-bracket">{"".join(columns)}</div></div>', unsafe_allow_html=True)
-    st.caption("Matchups update with the published schedule. Games are shown in kickoff order within each round.")
+            cards.append(f'<div class="bracket-empty muted" style="grid-column:{index + 1};grid-row:1">Awaiting the schedule</div>')
+        headings.append(f'<div class="bracket-round-heading" role="heading" aria-level="2"><p class="eyebrow">ROUND {index + 1}</p><p class="bracket-round-title">{esc(title)}</p></div>')
+        columns.append(f'<section class="bracket-round" aria-label="{esc(title)}">{"".join(cards)}</section>')
+    row_count = max([8] + [node["row"] + 2 for node in nodes])
+    st.markdown(f'<div class="bracket-scroll" role="region" aria-label="Playoff bracket by round" tabindex="0"><div class="bracket-board"><div class="bracket-headings">{"".join(headings)}</div><div class="playoff-bracket" style="grid-template-rows:repeat({row_count},1fr)">{playoffs.bracket_lines_html(nodes)}{"".join(columns)}</div></div></div>', unsafe_allow_html=True)
+    st.caption("Follow the arrows to see where each winner advances. Matchups and scores update with the published schedule.")
     final = rounds[-1][1]
     if len(final) == 1 and data.is_final(final[0]):
         st.success(f'🏆 National champion: {final[0]["winner"]}')

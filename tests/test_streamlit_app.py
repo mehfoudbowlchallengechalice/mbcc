@@ -24,7 +24,7 @@ class StreamlitModuleReloadTests(unittest.TestCase):
     def test_stale_playoff_module_is_reloaded_before_bracket_renders(self):
         st.cache_data.clear()
         try:
-            playoffs.__dict__.pop("advancement_paths_html", None)
+            playoffs.__dict__.pop("bracket_nodes", None)
             live = playoff_fixture(data.read_demo())
             live.update(isDemo=False, gamesSource="live_scores_and_games", group="default", keywordRouting=True)
             with patch("web_app.data.fetch_api", return_value=live):
@@ -33,9 +33,10 @@ class StreamlitModuleReloadTests(unittest.TestCase):
                 app.radio(key="primary_nav_value").set_value("Bracket").run()
                 self.assertEqual([error.message for error in app.exception], [])
                 markup = "\n".join(item.value for item in app.markdown)
-                self.assertIn('aria-label="Playoff advancement paths"', markup)
-                self.assertEqual(markup.count('<article class="bracket-game">'), 11)
-            self.assertTrue(callable(playoffs.advancement_paths_html))
+                self.assertNotIn('aria-label="Playoff advancement paths"', markup)
+                self.assertEqual(markup.count('aria-label="Playoff bracket by round"'), 1)
+                self.assertEqual(markup.count('<article class="bracket-game" '), 11)
+            self.assertTrue(callable(playoffs.bracket_nodes))
         finally:
             importlib.reload(playoffs)
             st.cache_data.clear()
@@ -43,7 +44,7 @@ class StreamlitModuleReloadTests(unittest.TestCase):
     def test_incomplete_playoff_source_displays_recovery_steps_without_crashing(self):
         st.cache_data.clear()
         try:
-            playoffs.__dict__.pop("advancement_paths_html", None)
+            playoffs.__dict__.pop("bracket_nodes", None)
             with patch("importlib.reload", return_value=playoffs):
                 app = AppTest.from_file(str(Path(__file__).resolve().parents[1] / "app.py"), default_timeout=15).run()
             self.assertEqual([error.message for error in app.exception], [])
@@ -56,7 +57,7 @@ class StreamlitModuleReloadTests(unittest.TestCase):
     def test_failed_playoff_reload_displays_recovery_steps_without_crashing(self):
         st.cache_data.clear()
         try:
-            playoffs.__dict__.pop("advancement_paths_html", None)
+            playoffs.__dict__.pop("bracket_nodes", None)
             with patch("importlib.reload", side_effect=ImportError("Incomplete source update")):
                 app = AppTest.from_file(str(Path(__file__).resolve().parents[1] / "app.py"), default_timeout=15).run()
             self.assertEqual([error.message for error in app.exception], [])
@@ -295,9 +296,7 @@ class StreamlitAppTests(unittest.TestCase):
     def test_bracket_results_player_picks_and_return_from_game_details(self):
         self.page("Bracket")
         self.assertTrue(any("isn’t available yet" in item.value for item in self.app.info))
-        self.assertIn('aria-label="Playoff advancement paths"', self.text())
-        self.assertIn("No. 1 · First-round bye", self.text())
-        self.assertIn("Winner advances to Championship.", self.text())
+        self.assertNotIn('class="bracket-scroll"', self.text())
         self.snapshot.update(playoff_fixture(self.snapshot))
         st.cache_data.clear()
         self.app.run()
@@ -305,13 +304,18 @@ class StreamlitAppTests(unittest.TestCase):
         text = self.text()
         for title in playoffs.PLAYOFF_ROUNDS:
             self.assertIn(title, text)
-        self.assertEqual(text.count('<article class="bracket-game">'), 11)
+        self.assertEqual(text.count('class="bracket-scroll"'), 1)
+        self.assertNotIn('aria-label="Playoff advancement paths"', text)
+        self.assertEqual(text.count('<article class="bracket-game" '), 11)
+        self.assertEqual(text.count("<path data-from="), 10)
+        self.assertIn("Winner → College Football Playoff Quarterfinal at the Peach Bowl", text)
         self.assertIn("<strong>0</strong>", text)
         self.assertIn("TBD", text)
         self.assertNotIn("National champion:", text)
         self.app.selectbox(key="bracket_player").set_value("Christopher").run()
         self.assert_clean()
         self.assertIn("✓ Correct", self.text())
+        self.assertEqual(self.text().count("<path data-from="), 10)
         self.app.selectbox(key="bracket_player").set_value("Elise").run()
         self.assertIn("✕ Incorrect", self.text())
         self.app.selectbox(key="bracket_player").set_value("Emma").run()

@@ -77,20 +77,18 @@ div[class*="st-key-mbcc_card_"] { background:var(--secondary-background-color,#f
 .video-footer { display:flex; justify-content:space-between; padding:16px; font-size:14px; font-weight:650; }
 .bracket-scroll { overflow-x:auto; max-width:100%; padding:4px 4px 16px; }
 .bracket-scroll:focus-visible { outline:2px solid var(--mbcc-orange); outline-offset:2px; }
-.seed-path-grid { display:grid; position:relative; isolation:isolate; width:1052px; grid-template-columns:repeat(4,224px); grid-template-rows:repeat(8,1fr); column-gap:52px; }
-.seed-path-lines { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; z-index:-1; overflow:visible; }
-.seed-path-lines path { fill:none; stroke:var(--mbcc-orange); stroke-width:2; stroke-linecap:round; stroke-linejoin:round; vector-effect:non-scaling-stroke; }
-.seed-path-node { display:flex; flex-direction:column; justify-content:center; min-width:0; margin:12px 0; padding:14px; border:1px solid var(--mbcc-orange); border-radius:16px; background:var(--secondary-background-color,#fff); }
-.seed-path-node .eyebrow { text-transform:uppercase; margin:0 0 10px; }
-.seed-path-node .seed-path-team { font-size:14px; font-weight:650; line-height:1.5; margin:0; overflow-wrap:anywhere; }
-.seed-path-node .seed-path-team + .seed-path-team { margin-top:10px; padding-top:10px; border-top:1px solid var(--mbcc-line); }
-.playoff-bracket { display:flex; gap:28px; width:max-content; align-items:stretch; }
-.bracket-round { width:250px; display:flex; flex-direction:column; }
+.bracket-board { width:1156px; }
+.bracket-headings { display:grid; grid-template-columns:repeat(4,250px); column-gap:52px; }
+.playoff-bracket { display:grid; grid-template-columns:repeat(4,250px); column-gap:52px; position:relative; isolation:isolate; }
+.bracket-lines { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; z-index:-1; overflow:visible; }
+.bracket-lines path { fill:none; stroke:var(--mbcc-orange); stroke-width:2; stroke-linecap:round; stroke-linejoin:round; vector-effect:non-scaling-stroke; }
+.bracket-game .bracket-advance { font-size:11px; color:var(--mbcc-orange); border-top:1px solid var(--mbcc-line); margin:12px 0 0; padding-top:10px; overflow-wrap:anywhere; }
+.bracket-empty { padding:16px; }
+.bracket-round { display:contents; }
 .bracket-round-heading { border-bottom:2px solid var(--mbcc-orange); padding:0 0 12px; margin:0 0 14px; }
-.bracket-round .bracket-round-title { font-size:19px; line-height:1.4; font-weight:700; margin:0; }
-.playoff-bracket .eyebrow { font-size:10px; margin:0 0 5px; }
-.bracket-matchups { flex:1; display:flex; flex-direction:column; justify-content:space-around; gap:16px; }
-.bracket-game { background:var(--secondary-background-color,#fff); border:1px solid var(--mbcc-line); border-radius:16px; padding:16px; }
+.bracket-headings .bracket-round-title { font-size:19px; line-height:1.4; font-weight:700; margin:0; }
+.bracket-board .eyebrow { font-size:10px; margin:0 0 5px; }
+.bracket-game { margin:12px 0; align-self:stretch; background:var(--secondary-background-color,#fff); border:1px solid var(--mbcc-line); border-radius:16px; padding:16px; }
 .bracket-game h3 { font-size:13px; line-height:1.5; letter-spacing:0; margin:6px 0 12px; padding:0; }
 .bracket-team { display:flex; align-items:baseline; gap:12px; padding:9px 0; border-bottom:1px solid var(--mbcc-line); font-size:14px; }
 .bracket-team span { overflow-wrap:anywhere; }

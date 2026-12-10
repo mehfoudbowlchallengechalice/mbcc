@@ -195,24 +195,49 @@ final class MBCCUITests: XCTestCase {
     func testPlayoffBracketGameDetailsAndPicks() throws {
         app.terminate()
         let game: [String: Any] = [
-            "id": "playoff-1", "name": "College Football Playoff First Round Game",
+            "id": "playoff-1", "playoffSlot": "FR_5_12", "name": "College Football Playoff First Round Game",
             "startTime": "2026-12-18T20:00:00-05:00", "venue": "Sample Stadium", "network": "ESPN",
             "homeTeam": "Virginia Tech", "awayTeam": "Tulane", "homeScore": 0, "awayScore": 7,
             "winner": "Tulane", "picks": ["Alice": "Tulane", "Bob": "Virginia Tech"]
         ]
+        let remainingSlots = ["FR_8_9", "FR_6_11", "FR_7_10", "QF_4", "QF_1", "QF_3", "QF_2", "SF_1_4", "SF_2_3", "FINAL"]
+        let remainingNames = ["First Round Game (2)", "First Round Game (3)", "First Round Game (4)",
+                              "Quarterfinal at the Rose Bowl", "Quarterfinal at the Peach Bowl",
+                              "Quarterfinal at the Cotton Bowl", "Quarterfinal at the Fiesta Bowl",
+                              "Semifinal at the Orange Bowl", "Semifinal at the Sugar Bowl", "National Championship"]
+        var games = [game]
+        for (index, slot) in remainingSlots.enumerated() {
+            var next = game
+            next["id"] = "playoff-extra-\(index)"
+            next["playoffSlot"] = slot
+            next["name"] = "College Football Playoff " + remainingNames[index]
+            next["winner"] = NSNull()
+            next["homeScore"] = NSNull()
+            next["awayScore"] = NSNull()
+            next["awayTeam"] = "TBD"
+            games.append(next)
+        }
         let fixture: [String: Any] = ["isDemo": true, "season": "Playoff preview", "updatedAt": "2026-11-23T12:00:00Z",
-            "players": ["Alice", "Bob"], "standings": [], "games": [game], "progress": [],
+            "players": ["Alice", "Bob"], "standings": [], "games": games, "progress": [],
             "history": [], "careers": [], "seasons": []]
         app.launchEnvironment["MBCC_TEST_SNAPSHOT"] = String(data: try JSONSerialization.data(withJSONObject: fixture), encoding: .utf8)!
         app.launch()
         openTab("Bracket")
         XCTAssertTrue(app.staticTexts["The road to the championship"].waitForExistence(timeout: 10))
-        XCTAssertTrue(app.scrollViews["playoffBracket"].exists)
-        app.buttons["Show picks for"].tap()
+        XCTAssertEqual(app.scrollViews.matching(identifier: "playoffBracket").count, 1)
+        XCTAssertFalse(app.scrollViews["playoffAdvancementPaths"].exists)
+        app.buttons["bracketPlayer"].tap()
         app.buttons["Alice"].tap()
-        XCTAssertTrue(app.staticTexts["Pick: Tulane"].exists)
-        XCTAssertTrue(app.staticTexts["Correct"].exists)
-        app.staticTexts["College Football Playoff First Round Game"].firstMatch.tap()
+        let firstGame = app.buttons["playoffGame-playoff-1"]
+        XCTAssertTrue(firstGame.label.contains("Pick: Tulane"))
+        XCTAssertTrue(firstGame.label.contains("Correct"))
+        XCTAssertTrue(firstGame.label.contains("Winner → College Football Playoff Quarterfinal at the Rose Bowl"))
+        XCTAssertEqual(app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "playoffGame-")).count, 11)
+        let bracketPreview = XCTAttachment(screenshot: app.screenshot())
+        bracketPreview.name = "Single filled bracket with picks and advancement arrows"
+        bracketPreview.lifetime = .keepAlways
+        add(bracketPreview)
+        firstGame.tap()
         XCTAssertTrue(app.staticTexts["Everyone’s picks"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.staticTexts["Alice"].firstMatch.exists)
     }
