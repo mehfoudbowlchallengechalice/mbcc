@@ -65,6 +65,36 @@ struct ModelChecks {
         precondition(personal.games[0].pickOutcome(for: "Christopher") == .correct)
         precondition(personal.games[0].pickOutcome(for: "Elise") == .incorrect)
         precondition(personal.games[0].pickOutcome(for: "Missing") == nil)
+        var colorObject = personalObject
+        var colorGame = personalGameRow
+        colorGame["upset"] = true
+        colorGame["unanimous"] = false
+        colorGame["focusTeam"] = "Home" // Colors use counts, not the old focus indicator.
+        colorGame["picks"] = ["Christopher": "Home", "Elise": "Home", "Emma": "Away", "Unknown": "TBD"]
+        colorObject["games"] = [colorGame]
+        let upsetGame = try decode(colorObject).games[0]
+        precondition(upsetGame.teamPickStyle(for: "Away") == .upset)
+        precondition(upsetGame.teamPickStyle(for: "Home") == nil)
+        let filteredColorGame = try decode(colorObject).filteringCurrentPlayers(true).games[0]
+        precondition(filteredColorGame.teamPickStyle(for: "Away") == .upset)
+        colorGame["upset"] = false
+        colorGame["unanimous"] = true
+        colorGame["picks"] = ["Christopher": "Away", "Elise": "Away"]
+        colorObject["games"] = [colorGame]
+        let unanimousGame = try decode(colorObject).games[0]
+        precondition(unanimousGame.teamPickStyle(for: "Home") == .unpicked)
+        precondition(unanimousGame.teamPickStyle(for: "Away") == nil)
+        for picks in [[String: String](), ["Christopher": "Home", "Elise": "Away"], ["Unknown": "TBD"]] {
+            colorGame["picks"] = picks
+            colorObject["games"] = [colorGame]
+            let game = try decode(colorObject).games[0]
+            precondition(game.teamPickStyle(for: "Home") == nil && game.teamPickStyle(for: "Away") == nil)
+        }
+        colorGame["homeTeam"] = "TBD"
+        colorGame["awayTeam"] = "TBD"
+        colorObject["games"] = [colorGame]
+        let unresolvedGame = try decode(colorObject).filteringCurrentPlayers(true).games[0]
+        precondition(unresolvedGame.teamPickStyle(for: "TBD") == nil)
         personalGameRow["winner"] = NSNull()
         personalObject["games"] = [personalGameRow]
         let pendingPersonal = try decode(personalObject)
@@ -167,6 +197,53 @@ struct ModelChecks {
         let bracket = try decode(bracketObject)
         precondition(bracket.playoffRounds.map { bracket.playoffGames(in: $0).count } == [4, 4, 2, 1])
         precondition(bracket.playoffGames(in: .first).map(\.id) == ["0-0", "0-1", "0-2", "0-3"])
+        // Event IDs follow verified CFP paths even when kickoff order changes.
+        let eventIDs = ["401874295", "401874296", "401874297", "401874298", "401874299", "401874320", "401874321", "401874342", "401874300", "401874301", "401874322"]
+        var connectedGames: [[String: Any]] = []
+        for (index, event) in eventIDs.enumerated() {
+            var game = baseGame
+            let stage = index < 4 ? 0 : index < 8 ? 1 : index < 10 ? 2 : 3
+            game["id"] = "event-\(index)"
+            game["espnID"] = event
+            game["name"] = "College Football Playoff \(roundNames[stage])"
+            game["startTime"] = "2026-12-\(10 + index)T20:00:00-05:00"
+            connectedGames.append(game)
+        }
+        bracketObject["games"] = connectedGames.reversed().map { $0 }
+        let connected = try decode(bracketObject)
+        let nodes = connected.playoffBracketNodes
+        precondition(nodes.count == 11)
+        precondition(nodes.filter { $0.destinationID != nil }.count == 10)
+        let destinations = [0: 7, 1: 5, 2: 6, 3: 4, 4: 9, 5: 9, 6: 8, 7: 8, 8: 10, 9: 10]
+        for (source, target) in destinations {
+            precondition(nodes.first { $0.id == "event-\(source)" }?.destinationID == "event-\(target)")
+        }
+        precondition(nodes.filter { $0.round == 0 }.map(\.id) == ["event-2", "event-0", "event-1", "event-3"])
+        precondition(nodes.filter { $0.round == 2 }.map(\.row) == [0.5, 2.5])
+        precondition(nodes.last?.row == 1.5 && nodes.last?.destinationID == nil)
+        // Missing, duplicate, other-season and wrong-round events do not invent links.
+        bracketObject["games"] = connectedGames.filter { $0["id"] as? String != "event-7" }
+        let missingTarget = try decode(bracketObject)
+        precondition(missingTarget.playoffBracketNodes.first { $0.id == "event-0" }?.destinationID == nil)
+        var duplicate = connectedGames[0]
+        duplicate["id"] = "duplicate"
+        bracketObject["games"] = connectedGames + [duplicate]
+        let duplicates = try decode(bracketObject).playoffBracketNodes
+        precondition(duplicates.count == 12)
+        precondition(duplicates.filter { ["event-0", "duplicate"].contains($0.id) }.allSatisfy { $0.destinationID == nil })
+        var unmapped = connectedGames[0]
+        unmapped["startTime"] = "2027-12-18T20:00:00-05:00"
+        bracketObject["games"] = [unmapped]
+        let unknownPath = try decode(bracketObject)
+        precondition(unknownPath.games[0].advancementPath == nil)
+        unmapped["playoffSlot"] = "FR_8_9"
+        bracketObject["games"] = [unmapped]
+        let explicitPath = try decode(bracketObject)
+        precondition(explicitPath.games[0].advancementPath?.slot == "FR_8_9")
+        unmapped["playoffSlot"] = "QF_1"
+        bracketObject["games"] = [unmapped]
+        let wrongRound = try decode(bracketObject)
+        precondition(wrongRound.games[0].advancementPath == nil)
         for link in [
             "https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=30s",
             "https://youtu.be/dQw4w9WgXcQ?si=shared",
@@ -245,6 +322,8 @@ struct ModelChecks {
                            "source": "ESPN", "updatedAt": "2026-10-29T18:00:00.123Z"]
         ongoing["verification"] = "verified"
         ongoing["fieldVerification"] = [
+            "name": ["status": "verified", "value": "Bowl", "originalValue": "Bowl", "source": "unlive_games",
+                     "reason": "Matches", "updatedAt": "2026-10-29T18:00:00Z", "maxAgeSeconds": 172800],
             "homeScore": ["status": "verified", "value": "0", "originalValue": "0", "source": "scores",
                           "reason": "Matches", "updatedAt": "2026-10-29T18:00:00.123Z", "maxAgeSeconds": 300],
             "awayScore": ["status": "verified", "value": "7", "originalValue": "7", "source": "scores",
@@ -281,7 +360,20 @@ struct ModelChecks {
         let mismatch = try decode(liveObject).games[0]
         precondition(mismatch.verificationStatus(at: checkedAt) == "mismatch")
         precondition(mismatch.verificationStatus(at: checkedAt, forGame: true) == "verified")
-        precondition(Set(BowlGame.checkedFields.map(\.key)) == Set(["startTime", "homeTeam", "awayTeam", "homeScore", "awayScore", "pointDifference"]))
+        precondition(Set(BowlGame.checkedFields.map(\.key)) == Set(["name", "startTime", "homeTeam", "awayTeam", "homeScore", "awayScore", "pointDifference"]))
+        var nameChecks = checks
+        nameChecks["pointDifference"]!["status"] = "verified"
+        nameChecks["name"]!["status"] = "mismatch"
+        ongoing["fieldVerification"] = nameChecks
+        liveObject["games"] = [ongoing]
+        let nameMismatch = try decode(liveObject).games[0]
+        precondition(nameMismatch.verificationStatus(at: checkedAt, forGame: true) == "mismatch")
+        precondition(nameMismatch.verificationStatus(at: checkedAt) == "verified")
+        nameChecks.removeValue(forKey: "name")
+        ongoing["fieldVerification"] = nameChecks
+        liveObject["games"] = [ongoing]
+        let missingNameCheck = try decode(liveObject).games[0]
+        precondition(missingNameCheck.verificationStatus(at: checkedAt, forGame: true) == "unavailable")
         // Confirmed finals no longer need polling or a freshness countdown.
         ongoing["live"] = ["status": "final", "homeScore": 0, "awayScore": 7,
                            "source": "ESPN", "updatedAt": "2026-10-29T18:00:00.123Z"]

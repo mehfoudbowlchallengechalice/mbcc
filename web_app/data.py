@@ -186,7 +186,8 @@ def filter_current_players(snapshot, current_only=True):
     for key in ("standings", "history", "careers", "playoffStandings"):
         if key in snapshot and snapshot[key] is not None:
             filtered[key] = [row for row in snapshot[key] if row["player"] in current]
-    filtered["games"] = [dict(game, picks={name: pick for name, pick in game["picks"].items() if name in current})
+    filtered["games"] = [dict(game, pickCounts=team_pick_counts(game),
+                              picks={name: pick for name, pick in game["picks"].items() if name in current})
                          for game in snapshot["games"]]
     filtered["progress"] = [dict(point, **{field: {name: value for name, value in point[field].items() if name in current}
                                           for field in ("correct", "pointDifference")})
@@ -210,6 +211,27 @@ def pick_result(game, player):
     if not is_final(game):
         return "pending"
     return "correct" if pick == game["winner"] else "incorrect"
+
+
+def team_pick_counts(game):
+    # Retain the full roster's counts when the current-player filter hides picks.
+    if game.get("pickCounts") is not None:
+        return game["pickCounts"]
+    return {team: sum(pick == team for pick in game.get("picks", {}).values())
+            for team in (game["homeTeam"], game["awayTeam"])}
+
+
+def team_pick_style(game, team):
+    home, away = game["homeTeam"], game["awayTeam"]
+    if home == away or any(name.upper() in {"", "TBD", "TBA"} for name in (home, away)) or team not in (home, away):
+        return ""
+    counts = team_pick_counts(game)
+    count, other = counts[team], counts[away if team == home else home]
+    if count >= other:
+        return ""
+    if game.get("unanimous") is True and count == 0:
+        return "team-unpicked"
+    return "team-upset" if game.get("upset") is True else ""
 
 
 def viewer_player(snapshot):

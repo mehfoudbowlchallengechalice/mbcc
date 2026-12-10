@@ -387,6 +387,12 @@ outputs display without verification. Apps Script needs no change to populate th
 indicators: the API reads the existing cells. Deploy the updated Cloud Run backend
 to enable this source in both apps. Playoff games also show a trophy and round label
 on Live game cards in both apps; publish Streamlit and rebuild iPhone for that UI.
+For games flagged as upset picks, the team with fewer picks is blue. For games
+flagged as unanimous picks, the team with no picks is light gray. These name colors
+apply to Live, game details and the bracket. Counts use the full roster, so hiding
+former players does not change the highlighted team. Ties and unresolved matchups
+have no pick-based team color. This display change needs only the Streamlit update
+and iPhone rebuild; no additional Cloud Run or Apps Script update is needed.
 Standings, progress and history keep their existing
 summary sources. The backend now enables the combined tab by default. The updater
 contains no spreadsheet creation or schedule import functions. Direct ESPN

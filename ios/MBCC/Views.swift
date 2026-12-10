@@ -504,6 +504,7 @@ private struct PlayoffGameCard: View {
     private func team(_ name: String, score: Int?) -> some View {
         HStack(alignment: .firstTextBaseline) {
             Text(name).font(.subheadline).fontWeight(player.map { game.picks[$0] == name } == true ? .bold : .regular)
+                .foregroundStyle(game.teamPickStyle(for: name)?.color ?? (game.isFinal && game.winner == name ? .green : .primary))
             if game.isFinal && game.winner == name {
                 Image(systemName: "checkmark").accessibilityLabel("Winner")
             }

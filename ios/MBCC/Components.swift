@@ -133,6 +133,15 @@ struct PickResultLine: View {
     }
 }
 
+extension TeamPickStyle {
+    var color: Color {
+        switch self {
+        case .upset: return .blue
+        case .unpicked: return Color(red: 176 / 255.0, green: 181 / 255.0, blue: 189 / 255.0)
+        }
+    }
+}
+
 struct GameCard: View {
     let game: BowlGame
     var viewer: String? = nil
@@ -184,11 +193,6 @@ struct GameCard: View {
                     Label("Unanimous pick", systemImage: "person.3.fill")
                 }.font(.caption.weight(.medium)).foregroundStyle(.secondary)
             }
-            if let focus = game.focusTeam {
-                HStack {
-                    Text("Focus: \(focus)")
-                }.font(.caption).foregroundStyle(.secondary)
-            }
         }
     }
 
@@ -198,6 +202,7 @@ struct GameCard: View {
             RoundedRectangle(cornerRadius: 3).fill(game.winner == team ? Color.green : Theme.navy.opacity(0.25))
                 .frame(width: 4, height: 22)
             Text(team).font(.headline).fontWeight(viewer == nil ? .semibold : selected ? .bold : .regular)
+                .foregroundStyle(game.teamPickStyle(for: team)?.color ?? .primary)
                 .accessibilityLabel(viewer.map { game.picks[$0] == team ? "\(team), your pick, \(game.pickOutcome(for: $0)?.rawValue ?? "pending")" : team } ?? team)
             if game.winner == team {
                 Image(systemName: "trophy.fill").foregroundStyle(.green).accessibilityLabel("Winner")
@@ -205,7 +210,6 @@ struct GameCard: View {
             Spacer()
             Text(score.map(String.init) ?? "—").font(.title2.bold().monospacedDigit())
         }
-        .foregroundStyle(game.focusTeam == team && game.upset == true ? Color.blue : .primary)
         .padding(.bottom, 5)
         .overlay(alignment: .bottom) {
             if let viewer, game.picks[viewer] == team { PickResultLine(outcome: game.pickOutcome(for: viewer)) }

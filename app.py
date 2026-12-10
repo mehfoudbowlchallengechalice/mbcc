@@ -59,6 +59,7 @@ def ensure_data_helpers():
                 and callable(getattr(data, "normalize_keyword", None))
                 and callable(getattr(data, "keyword_identity", None))
                 and callable(getattr(data, "pick_result", None))
+                and callable(getattr(data, "team_pick_style", None))
                 and callable(getattr(data, "viewer_player", None))
                 and callable(getattr(data, "display_name", None)))
 
@@ -220,9 +221,9 @@ def game_card(game, viewer=None):
         outcome = data.pick_result(game, viewer) if picked else None
         pick_class = f" viewer-pick pick-{outcome}" if picked else ""
         winner = game.get("winner") == team
-        focus = team == game.get("focusTeam") and game.get("upset") is True
+        team_style = data.team_pick_style(game, team)
         label = f' aria-label="{esc(team)}; your pick; {esc(outcome)}"' if picked else ""
-        lines.append(f'<div class="team-row {"team-focus" if focus else ""}{pick_class}"{label}><span class="team-name">{esc(team)}{" <span aria-label=Winner>🏆</span>" if winner else ""}</span><strong>{esc(data.score(game.get(side + "Score")))}</strong></div>')
+        lines.append(f'<div class="team-row{pick_class}"{label}><span class="team-name {team_style}">{esc(team)}{" <span aria-label=Winner>🏆</span>" if winner else ""}</span><strong>{esc(data.score(game.get(side + "Score")))}</strong></div>')
     pick = game.get("picks", {}).get(viewer) if viewer else None
     if pick and pick not in (game["homeTeam"], game["awayTeam"]):
         lines.append(f'<p class="personal-pick viewer-pick pick-{data.pick_result(game, viewer)}">Your pick: <strong>{esc(pick)}</strong></p>')
@@ -239,8 +240,6 @@ def game_card(game, viewer=None):
         flags.append("⚡ Upset pick game")
     if game.get("unanimous") is True:
         flags.append("Unanimous pick")
-    if game.get("focusTeam"):
-        flags.append("Focus: " + game["focusTeam"])
     if flags:
         lines.append('<p class="small muted">' + ' · '.join(esc(flag) for flag in flags) + '</p>')
     markup = ''.join(lines)
@@ -423,7 +422,8 @@ def bracket_games_view(snapshot):
                 won = data.is_final(game) and team == game.get("winner")
                 picked = player and game.get("picks", {}).get(player) == team
                 pick_class = f" viewer-pick pick-{data.pick_result(game, player)}" if picked else ""
-                lines.append(f'<div class="bracket-team {"bracket-winner" if won else ""}{pick_class}"><span>{esc(team)}{" <span aria-label=Winner>✓</span>" if won else ""}</span><strong>{esc(data.score(game.get(side + "Score")))}</strong></div>')
+                team_style = data.team_pick_style(game, team)
+                lines.append(f'<div class="bracket-team {"bracket-winner" if won else ""}{pick_class}"><span class="{team_style}">{esc(team)}{" <span aria-label=Winner>✓</span>" if won else ""}</span><strong>{esc(data.score(game.get(side + "Score")))}</strong></div>')
             lines.append(f'<p class="small muted">{esc(data.kickoff_label(game))}</p>')
             lines.append(verification_badge(game))
             if player:

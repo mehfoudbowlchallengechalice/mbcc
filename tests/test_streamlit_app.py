@@ -173,6 +173,20 @@ class StreamlitAppTests(unittest.TestCase):
     def playoff_users(self):
         return self.app.dataframe[0].value.iloc[:, 0].tolist() if self.app.dataframe else []
 
+    def test_game_team_colors_use_minority_and_unpicked_opponents(self):
+        game = self.snapshot["games"][0]
+        game.update(homeTeam="Majority", awayTeam="Minority", upset=True, unanimous=False,
+                    picks=dict(zip(self.snapshot["players"][:3], ["Majority", "Majority", "Minority"])))
+        self.refresh()
+        self.app.radio(key="game_filter").set_value("All").run()
+        self.assertIn('<span class="team-name team-upset">Minority', self.text())
+        self.assertNotIn('<span class="team-name team-upset">Majority', self.text())
+        game.update(upset=False, unanimous=True, picks={name: "Majority" for name in self.snapshot["players"]})
+        self.refresh()
+        self.assert_clean()
+        self.assertIn('<span class="team-name team-unpicked">Minority', self.text())
+        self.assertNotIn('<span class="team-name team-unpicked">Majority', self.text())
+
     def test_live_game_cards_mark_playoff_rounds_without_marking_regular_bowls(self):
         self.snapshot["games"] = playoff_fixture(self.snapshot)["games"]
         self.refresh()

@@ -27,6 +27,35 @@ def playoff_fixture(snapshot):
 
 
 class WebModelTests(unittest.TestCase):
+    def test_team_colors_follow_pick_counts_and_spreadsheet_flags(self):
+        game = dict(homeTeam="Home", awayTeam="Away", upset=True, unanimous=False,
+                    focusTeam="Home", picks={"A": "Home", "B": "Home", "C": "Away", "Blank": "", "Unknown": "TBD"})
+        self.assertEqual(data.team_pick_style(game, "Away"), "team-upset")
+        self.assertEqual(data.team_pick_style(game, "Home"), "")
+        game.update(upset=False, unanimous=True, picks={"A": "Away", "B": "Away"})
+        self.assertEqual(data.team_pick_style(game, "Home"), "team-unpicked")
+        self.assertEqual(data.team_pick_style(game, "Away"), "")
+        for picks in ({}, {"A": "Home", "B": "Away"}, {"A": "TBD", "B": "Unresolved school"}):
+            game.update(upset=True, picks=picks)
+            self.assertEqual([data.team_pick_style(game, team) for team in ("Home", "Away")], ["", ""])
+        game.update(upset=None, unanimous=None, picks={"A": "Home"})
+        self.assertEqual(data.team_pick_style(game, "Away"), "")
+        game.update(homeTeam="TBD", awayTeam="TBD", upset=True, unanimous=True, picks={"A": "TBD"})
+        self.assertEqual(data.team_pick_style(game, "TBD"), "")
+
+    def test_hiding_former_players_does_not_change_the_least_picked_team(self):
+        game = self.snapshot["games"][0]
+        game.update(homeTeam="Home", awayTeam="Away", upset=True, unanimous=False,
+                    picks={"Christopher": "Home", "Elise": "Home", "Emma": "Away"})
+        for row in self.snapshot["careers"]:
+            if row["player"] in ("Christopher", "Elise"):
+                row["active"] = False
+        filtered = data.filter_current_players(self.snapshot)
+        self.assertEqual(data.team_pick_style(game, "Away"), "team-upset")
+        self.assertEqual(data.team_pick_style(filtered["games"][0], "Away"), "team-upset")
+        self.assertEqual(data.team_pick_style(filtered["games"][0], "Home"), "")
+        self.assertEqual(data.team_pick_counts(filtered["games"][0]), {"Home": 2, "Away": 1})
+
     def test_kickoffs_use_eastern_for_winter_summer_and_unknown_times(self):
         with patch.dict("os.environ", {"TZ": "Asia/Tokyo"}):
             self.assertEqual(data.kickoff_label({"startTime": "2027-01-02T00:30:00Z"}), "Jan 1 · 7:30 PM EST")

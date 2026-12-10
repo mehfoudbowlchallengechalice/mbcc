@@ -115,6 +115,7 @@ struct Snapshot: Codable {
         filtered.playoffStandings = playoffStandings?.filter { current.contains($0.player) }
         filtered.games = games.map { game in
             var game = game
+            game.pickCounts = game.teamPickCounts
             game.picks = game.picks.filter { current.contains($0.key) }
             return game
         }
@@ -150,6 +151,35 @@ struct Snapshot: Codable {
         games.filter { PlayoffRound.classify($0.name) == round }.sorted {
             $0.date == $1.date ? $0.id < $1.id : $0.date < $1.date
         }
+    }
+
+    var playoffBracketNodes: [PlayoffBracketNode] {
+        let entries = playoffRounds.flatMap { playoffGames(in: $0) }
+        let grouped = Dictionary(grouping: entries.compactMap { game in
+            game.advancementPath.map { ($0.slot, game) }
+        }, by: { $0.0 })
+        let unique = grouped.compactMapValues { $0.count == 1 ? $0.first?.1 : nil }
+        var nodes: [PlayoffBracketNode] = []
+        for round in playoffRounds {
+            var occupied = Set(unique.values.compactMap { game in
+                game.advancementPath.flatMap { $0.round == round.rawValue ? $0.position : nil }
+            })
+            for game in playoffGames(in: round) {
+                let path = game.advancementPath.flatMap { unique[$0.slot] != nil ? $0 : nil }
+                let position: Int
+                if let path { position = path.position }
+                else {
+                    position = (0...).first { !occupied.contains($0) }!
+                    occupied.insert(position)
+                }
+                let row = round == .semifinals ? Double(position * 2) + 0.5
+                    : round == .championship ? Double(position) + 1.5 : Double(position)
+                let destination = path?.nextSlot.flatMap { unique[$0] }
+                nodes.append(PlayoffBracketNode(game: game, round: round.rawValue, row: row,
+                                                destinationID: destination?.id))
+            }
+        }
+        return nodes.sorted { $0.round == $1.round ? $0.row < $1.row : $0.round < $1.round }
     }
 
     var championships: [ChampionshipRecord] {
@@ -223,6 +253,38 @@ enum PlayoffRound: Int, CaseIterable, Identifiable {
     }
 }
 
+struct PlayoffBracketNode: Identifiable {
+    var id: String { game.id }
+    let game: BowlGame
+    let round: Int
+    let row: Double
+    let destinationID: String?
+}
+
+struct PlayoffAdvancementPath {
+    let slot: String
+    let round: Int
+    let position: Int
+    let nextSlot: String?
+    let espnID: String
+
+    // Verified 2026–27 event assignments, independent of dates and bowl order.
+    // https://collegefootballplayoff.com/sports/2026/8/9/bracket
+    static let paths: [PlayoffAdvancementPath] = [
+        .init(slot: "FR_5_12", round: 0, position: 0, nextSlot: "QF_4", espnID: "401874297"),
+        .init(slot: "FR_8_9", round: 0, position: 1, nextSlot: "QF_1", espnID: "401874295"),
+        .init(slot: "FR_6_11", round: 0, position: 2, nextSlot: "QF_3", espnID: "401874296"),
+        .init(slot: "FR_7_10", round: 0, position: 3, nextSlot: "QF_2", espnID: "401874298"),
+        .init(slot: "QF_4", round: 1, position: 0, nextSlot: "SF_1_4", espnID: "401874321"),
+        .init(slot: "QF_1", round: 1, position: 1, nextSlot: "SF_1_4", espnID: "401874342"),
+        .init(slot: "QF_3", round: 1, position: 2, nextSlot: "SF_2_3", espnID: "401874320"),
+        .init(slot: "QF_2", round: 1, position: 3, nextSlot: "SF_2_3", espnID: "401874299"),
+        .init(slot: "SF_1_4", round: 2, position: 0, nextSlot: "FINAL", espnID: "401874300"),
+        .init(slot: "SF_2_3", round: 2, position: 1, nextSlot: "FINAL", espnID: "401874301"),
+        .init(slot: "FINAL", round: 3, position: 0, nextSlot: nil, espnID: "401874322"),
+    ]
+}
+
 struct DailyUpdate: Codable {
     let title: String
     let message: String
@@ -285,6 +347,10 @@ enum PickOutcome: String {
     case pending, correct, incorrect
 }
 
+enum TeamPickStyle {
+    case upset, unpicked
+}
+
 struct BowlGame: Codable, Identifiable {
     let id: String
     let name: String
@@ -309,12 +375,42 @@ struct BowlGame: Codable, Identifiable {
     let gameVerificationReason: String?
     let fieldVerification: [String: FieldVerification]?
     let kickoffTimeKnown: Bool?
+    let playoffSlot: String?
+    var pickCounts: [String: Int]? = nil
+
+    var teamPickCounts: [String: Int] {
+        pickCounts ?? [homeTeam, awayTeam].reduce(into: [String: Int]()) { counts, team in
+            counts[team] = picks.values.filter { $0 == team }.count
+        }
+    }
+
+    func teamPickStyle(for team: String) -> TeamPickStyle? {
+        guard homeTeam != awayTeam, [homeTeam, awayTeam].allSatisfy({ !["", "TBD", "TBA"].contains($0.uppercased()) }),
+              team == homeTeam || team == awayTeam else { return nil }
+        let counts = teamPickCounts
+        let count = counts[team, default: 0]
+        let other = counts[team == homeTeam ? awayTeam : homeTeam, default: 0]
+        guard count < other else { return nil }
+        if unanimous == true && count == 0 { return .unpicked }
+        return upset == true ? .upset : nil
+    }
+
+    var advancementPath: PlayoffAdvancementPath? {
+        guard let round = PlayoffRound.classify(name) else { return nil }
+        if let playoffSlot, let path = PlayoffAdvancementPath.paths.first(where: { $0.slot == playoffSlot && $0.round == round.rawValue }) {
+            return path
+        }
+        let day = String(startTime.prefix(10))
+        guard day >= "2026-07-01", day < "2027-07-01" else { return nil }
+        let event = espnID ?? (id.hasPrefix("espn:") ? String(id.dropFirst(5)) : id)
+        return PlayoffAdvancementPath.paths.first { $0.espnID == event && $0.round == round.rawValue }
+    }
 
     var displayedHomeScore: Int? { homeScore }
     var displayedAwayScore: Int? { awayScore }
     var gameStatus: String { live?.status.uppercased() ?? (isFinal ? "FINAL" : "SCHEDULED") }
     func verificationStatus(at now: Date = Date(), forGame: Bool = false) -> String {
-        let keys = forGame ? ["startTime", "homeTeam", "awayTeam"] : ["homeScore", "awayScore", "pointDifference"]
+        let keys = forGame ? ["name", "startTime", "homeTeam", "awayTeam"] : ["homeScore", "awayScore", "pointDifference"]
         if let checks = fieldVerification {
             guard keys.allSatisfy({ checks[$0] != nil }) else { return "unavailable" }
             let statuses = keys.map { checks[$0]!.currentStatus(at: now) }
@@ -352,6 +448,7 @@ struct BowlGame: Codable, Identifiable {
             : EasternTime.text(date)
     }
     static let checkedFields: [(key: String, label: String)] = [
+        ("name", "Game name"),
         ("startTime", "Kickoff"), ("awayTeam", "Away team"), ("homeTeam", "Home team"),
         ("awayScore", "Away score"), ("homeScore", "Home score"), ("pointDifference", "Score difference")
     ]
