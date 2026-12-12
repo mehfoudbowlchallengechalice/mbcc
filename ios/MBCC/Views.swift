@@ -941,22 +941,24 @@ struct InformationView: View {
                     SectionHeading(title: "Decision making at its finest, with a name as good as it should be: MBCC")
                     Text("Pick the most games correctly to win. Root for your teams to win big—or lose by as little as possible—to build your point difference.")
                 }
-                SectionHeading(title: "Tiebreakers", caption: "In order, to decide first versus second")
-                Card {
-                    ForEach(Array(tiebreakers.enumerated()), id: \.offset) { index, rule in
-                        HStack(alignment: .top, spacing: 12) {
-                            Text(String(index + 1)).font(.subheadline.bold()).foregroundStyle(Theme.orange).frame(width: 18)
-                            Text(rule).font(.subheadline)
+                if (store.snapshot?.group ?? "default") == "default" {
+                    SectionHeading(title: "Tiebreakers", caption: "In order, to decide first versus second")
+                    Card {
+                        ForEach(Array(tiebreakers.enumerated()), id: \.offset) { index, rule in
+                            HStack(alignment: .top, spacing: 12) {
+                                Text(String(index + 1)).font(.subheadline.bold()).foregroundStyle(Theme.orange).frame(width: 18)
+                                Text(rule).font(.subheadline)
+                            }
                         }
                     }
-                }
-                SectionHeading(title: "The winnings", caption: "Rules for the 2026-2027 MBCC aka MBCC 15 aka 15th Annual MBCC")
-                Card {
-                    prize("First place", amount: "$300", detail: "Most correct picks, tiebreakers if needed, and a name on the trophy.")
-                    Divider()
-                    prize("Second place", amount: "~$150", detail: "Best point difference; prize is whatever is in the change jar.")
-                    Divider()
-                    prize("Hokie Prize", amount: "$300", detail: "Split between those who beat Papa Smurf’s number of wins.")
+                    SectionHeading(title: "The winnings", caption: "Rules for the 2026-2027 MBCC aka MBCC 15 aka 15th Annual MBCC")
+                    Card {
+                        prize("First place", amount: "$300", detail: "Most correct picks, tiebreakers if needed, and a name on the trophy.")
+                        Divider()
+                        prize("Second place", amount: "~$150", detail: "Best point difference; prize is whatever is in the change jar.")
+                        Divider()
+                        prize("Hokie Prize", amount: "$300", detail: "Split between those who beat Papa Smurf’s number of wins.")
+                    }
                 }
                 if let data = store.snapshot {
                     Card {

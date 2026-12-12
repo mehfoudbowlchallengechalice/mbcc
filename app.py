@@ -578,18 +578,19 @@ def info_view(snapshot, *, count_shared_wins=False):
         st.markdown(f'<div class="info-trophy">{TROPHY}</div>', unsafe_allow_html=True)
         st.subheader("Decision making at its finest, with a name as good as it should be: MBCC")
         st.write("Pick the most games correctly to win. Root for your teams to win big—or lose by as little as possible—to build your point difference.")
-    st.subheader("Tiebreakers")
-    st.caption("In order, to decide first versus second")
-    rules = ["Point spread", "Correct upset picks", "Correct playoff bracket picks", "Potential upset picks attempted", "Point spread of correct upset picks", "Point spread of playoff bracket picks", "Point spread of all attempted upset picks", "MBCC commemorative coin flip"]
-    with card("tiebreakers"):
-        for index, rule in enumerate(rules, 1):
-            st.markdown(f'<div class="rule-row"><strong>{index}</strong><span>{rule}</span></div>', unsafe_allow_html=True)
-    st.subheader("The winnings")
-    st.caption("Rules carried over from the 2025–26 app")
-    with card("winnings"):
-        for title, amount, detail in [("First place", "$300", "Most correct picks, tiebreakers if needed, and a name on the trophy."), ("Second place", "~$150", "Best point difference; prize is whatever is in the change jar."), ("Hokie Prize", "$300", "Split between those who beat Papa Smurf’s number of wins.")]:
-            st.markdown(f'<div class="comparison-row"><strong>{title}</strong><strong class="prize">{amount}</strong></div>', unsafe_allow_html=True)
-            st.write(detail)
+    if snapshot.get("group", "default") == "default":
+        st.subheader("Tiebreakers")
+        st.caption("In order, to decide first versus second")
+        rules = ["Point spread", "Correct upset picks", "Correct playoff bracket picks", "Potential upset picks attempted", "Point spread of correct upset picks", "Point spread of playoff bracket picks", "Point spread of all attempted upset picks", "MBCC commemorative coin flip"]
+        with card("tiebreakers"):
+            for index, rule in enumerate(rules, 1):
+                st.markdown(f'<div class="rule-row"><strong>{index}</strong><span>{rule}</span></div>', unsafe_allow_html=True)
+        st.subheader("The winnings")
+        st.caption("Rules carried over from the 2025–26 app")
+        with card("winnings"):
+            for title, amount, detail in [("First place", "$300", "Most correct picks, tiebreakers if needed, and a name on the trophy."), ("Second place", "~$150", "Best point difference; prize is whatever is in the change jar."), ("Hokie Prize", "$300", "Split between those who beat Papa Smurf’s number of wins.")]:
+                st.markdown(f'<div class="comparison-row"><strong>{title}</strong><strong class="prize">{amount}</strong></div>', unsafe_allow_html=True)
+                st.write(detail)
     with card("trophies"):
         st.subheader("The trophy cabinet")
         st.caption("Current players" if st.session_state.get("current_players_only", True) else "Every player, past and present")
