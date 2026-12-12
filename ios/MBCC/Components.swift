@@ -154,13 +154,22 @@ extension TeamPickStyle {
 struct GameCard: View {
     let game: BowlGame
     var viewer: String? = nil
+    private var verifiedOutcome: PickOutcome? { game.verifiedPickOutcome(for: viewer) }
     var body: some View {
         Card {
             HStack(alignment: .firstTextBaseline) {
                 Text(game.name).font(.subheadline.bold())
                 Spacer(minLength: 8)
-                Text(game.gameStatus)
-                    .font(.caption2.bold()).foregroundStyle(game.live?.status == "live" ? Theme.orange : .secondary)
+                VStack(alignment: .trailing, spacing: 5) {
+                    Text(game.gameStatus)
+                        .font(.caption2.bold()).foregroundStyle(game.live?.status == "live" ? Theme.orange : .secondary)
+                    if let outcome = verifiedOutcome {
+                        Label(outcome == .correct ? "Won" : "Lost",
+                              systemImage: outcome == .correct ? "checkmark.circle.fill" : "xmark.circle")
+                            .font(.caption.bold())
+                            .foregroundStyle(outcome == .correct ? Color.green : Color.blue)
+                    }
+                }
             }
             VStack(spacing: 12) {
                 teamRow(game.awayTeam, score: game.displayedAwayScore)
@@ -169,7 +178,7 @@ struct GameCard: View {
             if let viewer, let pick = game.picks[viewer], !pick.isEmpty,
                pick != game.homeTeam && pick != game.awayTeam {
                 Text("Your pick: \(pick)").font(.subheadline.bold()).padding(.bottom, 5)
-                    .overlay(alignment: .bottom) { PickResultLine(outcome: game.pickOutcome(for: viewer)) }
+                    .overlay(alignment: .bottom) { PickResultLine(outcome: verifiedOutcome) }
             }
             if let difference = game.pointDifference {
                 Text("Score difference: \(difference)").font(.caption).foregroundStyle(.secondary)
@@ -203,6 +212,14 @@ struct GameCard: View {
                 }.font(.caption.weight(.medium)).foregroundStyle(.secondary)
             }
         }
+        .overlay {
+            if let outcome = verifiedOutcome {
+                RoundedRectangle(cornerRadius: 22)
+                    .strokeBorder(outcome == .correct ? Color.green : Color.blue,
+                                  lineWidth: outcome == .correct ? 3 : 1)
+                    .allowsHitTesting(false)
+            }
+        }
     }
 
     private func teamRow(_ team: String, score: Int?) -> some View {
@@ -221,7 +238,7 @@ struct GameCard: View {
         }
         .padding(.bottom, 5)
         .overlay(alignment: .bottom) {
-            if let viewer, game.picks[viewer] == team { PickResultLine(outcome: game.pickOutcome(for: viewer)) }
+            if let viewer, game.picks[viewer] == team { PickResultLine(outcome: verifiedOutcome) }
         }
     }
 }

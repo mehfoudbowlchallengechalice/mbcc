@@ -47,6 +47,11 @@ div[class*="st-key-mbcc_card_"] { background:var(--secondary-background-color,#f
 .game-heading,.game-meta,.comparison-row { display:flex; justify-content:space-between; align-items:baseline; gap:12px; }
 .game-heading { margin-bottom:18px; font-size:14px; }
 .game-status { color:var(--mbcc-muted); font-size:10px; font-weight:700; white-space:nowrap; }
+.personal-result { display:block; margin-top:5px; font-size:12px; text-align:right; }
+.personal-result.won { color:#22784f; }
+.personal-result.lost { color:#276cb2; }
+div[class*="st-key-mbcc_card_"]:has(.personalized-game.card-won) { outline:3px solid #22784f; outline-offset:-3px; }
+div[class*="st-key-mbcc_card_"]:has(.personalized-game.card-lost) { outline:1px solid #276cb2; outline-offset:-1px; }
 .team-row { display:flex; gap:12px; align-items:center; margin:14px 0; padding-left:10px; border-left:4px solid #c2c9cd; }
 .team-row strong { margin-left:auto; font-size:23px; font-variant-numeric:tabular-nums; }
 .team-name { font-weight:650; font-size:16px; }

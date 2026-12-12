@@ -61,10 +61,11 @@ entry. No list of player codes is hardcoded in either app.
 Everyone remains visible in standings and other screens. The selected player's
 name is bold in standings, game picks, historical records, and the trophy cabinet.
 Their season chart line is thicker, with bold chart labels. The web bar chart
-outlines their bar, and the iPhone bar chart labels their score. Their schedule pick is bold,
-with a solid green underline for a correct final result
-or a dotted gray underline for an incorrect final result. Pending picks are bold
-without a result line. Bracket selection starts with that player and remains
+outlines their bar, and the iPhone bar chart labels their score. Their schedule pick is bold.
+Final games with verified scores show a thick green card border and Won label for
+a correct pick, or a thin blue card border and Lost label for an incorrect pick.
+Pending games and unverified finals have no personal result border or badge.
+Bracket selection starts with that player and remains
 adjustable. Unknown or ambiguous player names leave the ordinary main view.
 Both apps mask the keyword field and omit accepted values from on-screen hints,
 placeholders, and validation messages. Group indicators and internal group

@@ -213,6 +213,13 @@ def pick_result(game, player):
     return "correct" if pick == game["winner"] else "incorrect"
 
 
+def verified_pick_result(game, player, now=None):
+    """Only confirmed final scores can give a personal card a win/loss border."""
+    if not is_final(game) or verification(game, now=now) != "verified":
+        return None
+    return pick_result(game, player)
+
+
 def team_pick_counts(game):
     # Retain the full roster's counts when the current-player filter hides picks.
     if game.get("pickCounts") is not None:

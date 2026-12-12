@@ -65,6 +65,39 @@ struct ModelChecks {
         precondition(personal.games[0].pickOutcome(for: "Christopher") == .correct)
         precondition(personal.games[0].pickOutcome(for: "Elise") == .incorrect)
         precondition(personal.games[0].pickOutcome(for: "Missing") == nil)
+        let personalNow = Date(timeIntervalSince1970: 1_800_000_000)
+        let personalStamp = ISO8601DateFormatter().string(from: personalNow)
+        var verifiedPersonalRow = personalGameRow
+        verifiedPersonalRow["live"] = ["status": "final", "source": "ESPN", "updatedAt": personalStamp]
+        var personalChecks = Dictionary(uniqueKeysWithValues: ["homeScore", "awayScore", "pointDifference"].map {
+            ($0, ["status": "verified", "updatedAt": personalStamp, "maxAgeSeconds": 600,
+                  "value": "7", "originalValue": "7", "source": "scores", "reason": "Matches"] as [String: Any])
+        })
+        verifiedPersonalRow["fieldVerification"] = personalChecks
+        var verifiedPersonalObject = personalObject
+        verifiedPersonalObject["games"] = [verifiedPersonalRow]
+        let confirmedPersonal = try decode(verifiedPersonalObject).games[0]
+        precondition(confirmedPersonal.verifiedPickOutcome(for: "Christopher", at: personalNow) == .correct)
+        precondition(confirmedPersonal.verifiedPickOutcome(for: "Elise", at: personalNow) == .incorrect)
+        precondition(confirmedPersonal.verifiedPickOutcome(for: nil, at: personalNow) == nil)
+        precondition(confirmedPersonal.verifiedPickOutcome(for: "Missing", at: personalNow) == nil)
+        precondition(confirmedPersonal.verifiedPickOutcome(for: "Christopher", at: personalNow.addingTimeInterval(601)) == nil)
+        for state in ["pending", "mismatch", "unavailable"] {
+            personalChecks["pointDifference"]!["status"] = state
+            verifiedPersonalRow["fieldVerification"] = personalChecks
+            verifiedPersonalObject["games"] = [verifiedPersonalRow]
+            let unconfirmed = try decode(verifiedPersonalObject).games[0]
+            precondition(unconfirmed.verifiedPickOutcome(for: "Christopher", at: personalNow) == nil)
+            precondition(unconfirmed.verifiedPickOutcome(for: "Elise", at: personalNow) == nil)
+        }
+        personalChecks["pointDifference"]!["status"] = "verified"
+        verifiedPersonalRow["fieldVerification"] = personalChecks
+        for state in ["live", "scheduled", "delayed", "suspended"] {
+            verifiedPersonalRow["live"] = ["status": state, "source": "ESPN", "updatedAt": personalStamp]
+            verifiedPersonalObject["games"] = [verifiedPersonalRow]
+            let ongoing = try decode(verifiedPersonalObject).games[0]
+            precondition(ongoing.verifiedPickOutcome(for: "Christopher", at: personalNow) == nil)
+        }
         var colorObject = personalObject
         var colorGame = personalGameRow
         colorGame["upset"] = true

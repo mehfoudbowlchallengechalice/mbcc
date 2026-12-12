@@ -443,6 +443,10 @@ struct BowlGame: Codable, Identifiable {
         guard isFinal else { return .pending }
         return pick == winner ? .correct : .incorrect
     }
+    func verifiedPickOutcome(for player: String?, at now: Date = Date()) -> PickOutcome? {
+        guard isFinal, verificationStatus(at: now) == "verified" else { return nil }
+        return pickOutcome(for: player)
+    }
     var kickoffText: String {
         kickoffTimeKnown == false ? EasternTime.text(date, includeTime: false) + " · Time TBD"
             : EasternTime.text(date)

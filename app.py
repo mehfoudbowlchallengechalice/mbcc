@@ -59,6 +59,7 @@ def ensure_data_helpers():
                 and callable(getattr(data, "normalize_keyword", None))
                 and callable(getattr(data, "keyword_identity", None))
                 and callable(getattr(data, "pick_result", None))
+                and callable(getattr(data, "verified_pick_result", None))
                 and callable(getattr(data, "team_pick_style", None))
                 and callable(getattr(data, "viewer_player", None))
                 and callable(getattr(data, "display_name", None)))
@@ -214,11 +215,14 @@ def verification_badge(game, for_game=False):
 
 def game_card(game, viewer=None):
     status = (game.get("live") or {}).get("status", "final" if data.is_final(game) else "scheduled").upper()
-    lines = [f'<div class="game-heading"><strong>{esc(game["name"])}</strong><span class="game-status">{esc(status)}</span></div>']
+    verified_result = data.verified_pick_result(game, viewer)
+    result_badge = ('<span class="personal-result won">✓ Won</span>' if verified_result == "correct" else
+                    '<span class="personal-result lost">✕ Lost</span>' if verified_result == "incorrect" else "")
+    lines = [f'<div class="game-heading"><strong>{esc(game["name"])}</strong><span class="game-status">{esc(status)}{result_badge}</span></div>']
     for side in ("away", "home"):
         team = game[f"{side}Team"]
         picked = viewer and game.get("picks", {}).get(viewer) == team
-        outcome = data.pick_result(game, viewer) if picked else None
+        outcome = (verified_result or "pending") if picked else None
         pick_class = f" viewer-pick pick-{outcome}" if picked else ""
         winner = game.get("winner") == team
         team_style = data.team_pick_style(game, team)
@@ -226,7 +230,7 @@ def game_card(game, viewer=None):
         lines.append(f'<div class="team-row{pick_class}"{label}><span class="team-name {team_style}">{esc(team)}{" <span aria-label=Winner>🏆</span>" if winner else ""}</span><strong>{esc(data.score(game.get(side + "Score")))}</strong></div>')
     pick = game.get("picks", {}).get(viewer) if viewer else None
     if pick and pick not in (game["homeTeam"], game["awayTeam"]):
-        lines.append(f'<p class="personal-pick viewer-pick pick-{data.pick_result(game, viewer)}">Your pick: <strong>{esc(pick)}</strong></p>')
+        lines.append(f'<p class="personal-pick viewer-pick pick-{verified_result or "pending"}">Your pick: <strong>{esc(pick)}</strong></p>')
     if game.get("pointDifference") is not None:
         lines.append(f'<p class="small muted">Score difference: {esc(data.score(game["pointDifference"]))}</p>')
     lines.append(verification_badge(game))
@@ -243,7 +247,8 @@ def game_card(game, viewer=None):
     if flags:
         lines.append('<p class="small muted">' + ' · '.join(esc(flag) for flag in flags) + '</p>')
     markup = ''.join(lines)
-    st.markdown(f'<div class="personalized-game">{markup}</div>' if viewer else markup, unsafe_allow_html=True)
+    result_class = " card-won" if verified_result == "correct" else " card-lost" if verified_result == "incorrect" else ""
+    st.markdown(f'<div class="personalized-game{result_class}">{markup}</div>' if viewer else markup, unsafe_allow_html=True)
     fetched = data.parse_time((game.get("live") or {}).get("updatedAt"))
     if fetched:
         st.caption(f'{(game.get("live") or {}).get("source", "Live")} updated {fetched.astimezone(data.EASTERN).strftime("%b %d, %I:%M %p %Z")}')
@@ -327,7 +332,7 @@ def live_view(snapshot):
     viewer = data.viewer_player(snapshot)
     st.caption(f"Picks for {data.display_name(viewer)}" if viewer else "Scores and everyone’s picks, in one place.")
     if viewer:
-        st.caption("Your pick is bold. Final results: solid green = correct; dotted gray = incorrect.")
+        st.caption("Your pick is bold. Verified final results: green border = won; blue border = lost.")
     if "game_filter" not in st.session_state:
         st.session_state.game_filter = "Today" if data.filtered_games(snapshot["games"], "Today") else "All"
     mode = st.radio("Show games", ["Today", "Future", "All"], horizontal=True, key="game_filter", label_visibility="collapsed")

@@ -85,6 +85,29 @@ class WebModelTests(unittest.TestCase):
         self.assertEqual(data.pick_result(game, "Alice"), "pending")
         self.assertEqual(data.pick_result(game, "Bob"), "pending")
 
+    def test_personal_card_results_require_final_verified_scores(self):
+        now = datetime(2026, 12, 12, 17, tzinfo=timezone.utc)
+        game = dict(homeTeam="Home", awayTeam="Away", winner="Home",
+                    picks={"Alice": "Home", "Bob": "Away"}, live={"status": "final"},
+                    fieldVerification={key: {"status": "verified", "updatedAt": now.isoformat(), "maxAgeSeconds": 600}
+                                       for key in ("homeScore", "awayScore", "pointDifference")})
+        self.assertEqual(data.verified_pick_result(game, "Alice", now), "correct")
+        self.assertEqual(data.verified_pick_result(game, "Bob", now), "incorrect")
+        self.assertIsNone(data.verified_pick_result(game, None, now))
+        self.assertIsNone(data.verified_pick_result(game, "Missing", now))
+        for state in ("live", "scheduled", "delayed", "suspended"):
+            game["live"]["status"] = state
+            self.assertIsNone(data.verified_pick_result(game, "Alice", now))
+        game["live"]["status"] = "final"
+        for state in ("pending", "mismatch", "unavailable"):
+            game["fieldVerification"]["pointDifference"]["status"] = state
+            self.assertIsNone(data.verified_pick_result(game, "Alice", now))
+            self.assertIsNone(data.verified_pick_result(game, "Bob", now))
+        game["fieldVerification"]["pointDifference"]["status"] = "verified"
+        self.assertIsNone(data.verified_pick_result(game, "Alice", now + timedelta(seconds=601)))
+        game["winner"] = None
+        self.assertIsNone(data.verified_pick_result(game, "Alice", now))
+
     def test_current_player_filter_covers_all_player_data_without_mutating_source(self):
         self.snapshot["careers"][0]["active"] = False
         self.snapshot["playoffStandings"] = [

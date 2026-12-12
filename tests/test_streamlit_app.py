@@ -515,6 +515,10 @@ class StreamlitAppTests(unittest.TestCase):
                                     picks={name: "Away" for name in snapshot["players"]})
         snapshot["games"][2].update(winner=None, homeTeam="Home", awayTeam="Away", live=None,
                                     picks={name: "Home" for name in snapshot["players"]})
+        for game in snapshot["games"][:2]:
+            game["fieldVerification"] = {key: {"status": "verified", "updatedAt": datetime.now(timezone.utc).isoformat(),
+                                               "maxAgeSeconds": None}
+                                         for key in ("homeScore", "awayScore", "pointDifference")}
         with patch("web_app.data.fetch_api", return_value=snapshot):
             self.refresh()
             self.app.text_input(key="group_keyword").set_value("fixture-personal-code").run()
@@ -523,6 +527,10 @@ class StreamlitAppTests(unittest.TestCase):
         self.assertIn("viewer-pick pick-correct", self.text())
         self.assertIn("viewer-pick pick-incorrect", self.text())
         self.assertIn("viewer-pick pick-pending", self.text())
+        self.assertIn('personalized-game card-won', self.text())
+        self.assertIn('personalized-game card-lost', self.text())
+        self.assertIn('✓ Won', self.text())
+        self.assertIn('✕ Lost', self.text())
         self.page("Standings")
         self.assertIn("Christopher", self.text())
         self.assertIn("Elise", self.text())

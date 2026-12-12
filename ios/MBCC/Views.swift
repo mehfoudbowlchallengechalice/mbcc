@@ -189,7 +189,7 @@ struct LiveView: View {
                     }
                     SectionHeading(title: "The games", caption: data.personalizedPlayer.map { "Picks for \($0.groupDisplayName)" } ?? "Scores and everyone’s picks, in one place.")
                     if data.personalizedPlayer != nil {
-                        Text("Your pick is bold. Final results: solid green = correct; dotted gray = incorrect.")
+                        Text("Your pick is bold. Verified final results: green border = won; blue border = lost.")
                             .font(.caption).foregroundStyle(.secondary)
                     }
                     Picker("Show games", selection: $filter) {
