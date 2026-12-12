@@ -596,10 +596,13 @@ def info_view(snapshot, *, count_shared_wins=False):
         st.caption("Current players" if st.session_state.get("current_players_only", True) else "Every player, past and present")
         for record in data.championships(snapshot, count_shared_wins=count_shared_wins):
             trophies = TROPHY * record["fullWins"] + ''.join(f'<span class="half-trophy">{TROPHY}</span>' for _ in range(record["halfTrophyCount"]))
+            kids_trophies = snapshot.get("group") == "sub" or (
+                snapshot.get("group") == "default+sub" and record["player"].endswith(" [Sub]"))
+            trophy_class = "trophy-row row-value kids-trophies" if kids_trophies else "trophy-row row-value"
             description = f'{record["fullWins"]} outright championships'
             if count_shared_wins:
                 description += f', {record["sharedWins"]} shared championships'
-            st.markdown(f'<div class="list-row"><strong>{name_label(record["player"], snapshot)}</strong><span class="trophy-row row-value" role="img" aria-label="{esc(description)}">{trophies}</span></div>', unsafe_allow_html=True)
+            st.markdown(f'<div class="list-row"><strong>{name_label(record["player"], snapshot)}</strong><span class="{trophy_class}" role="img" aria-label="{esc(description)}">{trophies}</span></div>', unsafe_allow_html=True)
         st.caption("Half trophies mark shared championships. Nicholas and Joseph shared the first MBCC."
                    if count_shared_wins else "Ties aren't wins.")
     with card("about_data"):

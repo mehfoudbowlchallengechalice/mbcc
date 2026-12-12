@@ -4,6 +4,14 @@ enum Theme {
     static let orange = Color(uiColor: UIColor { $0.userInterfaceStyle == .dark
         ? UIColor(red: 1, green: 0.64, blue: 0.34, alpha: 1)
         : UIColor(red: 0.65, green: 0.25, blue: 0.07, alpha: 1) })
+    static let kidsGold = Color(uiColor: UIColor { $0.userInterfaceStyle == .dark
+        ? UIColor(red: 0.90, green: 0.75, blue: 0.39, alpha: 1)
+        : UIColor(red: 160.0 / 255, green: 120.0 / 255, blue: 36.0 / 255, alpha: 1) })
+
+    static func trophyColor(for player: String, group: String?) -> Color {
+        let fromKids = group == "sub" || (group == "default+sub" && player.hasSuffix(" [Sub]"))
+        return fromKids ? kidsGold : orange
+    }
     static let navy = Color(red: 0.08, green: 0.14, blue: 0.20)
     static let background = Color(uiColor: UIColor { $0.userInterfaceStyle == .dark
         ? .systemGroupedBackground : UIColor(red: 0.97, green: 0.96, blue: 0.94, alpha: 1) })
@@ -77,6 +85,7 @@ struct StandingScore: View {
 
 struct ChampionshipRow: View {
     let record: ChampionshipRecord
+    var trophyColor: Color = Theme.orange
 
     var body: some View {
         HStack(spacing: 12) {
@@ -98,7 +107,7 @@ struct ChampionshipRow: View {
 
     private var trophy: some View {
         Image(systemName: "trophy.fill")
-            .font(.system(size: 20)).foregroundStyle(Theme.orange)
+            .font(.system(size: 20)).foregroundStyle(trophyColor)
             .frame(width: 22, height: 26)
     }
 }

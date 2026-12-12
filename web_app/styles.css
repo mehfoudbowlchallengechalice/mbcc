@@ -67,6 +67,7 @@ div[class*="st-key-mbcc_card_"] { background:var(--secondary-background-color,#f
 .rule-row strong,.prize { color:var(--mbcc-orange); }
 .info-trophy svg { width:30px; height:35px; color:var(--mbcc-orange); }
 .trophy-row { display:flex; gap:3px; flex-wrap:wrap; justify-content:flex-end; max-width:60%; color:var(--mbcc-orange); }
+.trophy-row.kids-trophies { color:#a07824; }
 .trophy-row svg { display:block; width:19px; height:24px; }
 .half-trophy { display:inline-block; width:10px; height:24px; overflow:hidden; }
 .post-copy { font-size:15px; line-height:1.7; overflow-wrap:anywhere; }

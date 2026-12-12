@@ -787,7 +787,8 @@ struct HistoryView: View {
                         Card {
                             HStack {
                                 Label(entry.season.groupDisplayName, systemImage: entry.isWinner ? "trophy.fill" : "calendar")
-                                    .font(.caption.bold()).foregroundStyle(Theme.orange)
+                                    .font(.caption.bold())
+                                    .foregroundStyle(entry.isWinner ? Theme.trophyColor(for: entry.player, group: data.group) : Theme.orange)
                                 Spacer()
                                 Text(entry.award).font(.caption).foregroundStyle(.secondary)
                             }
@@ -965,7 +966,7 @@ struct InformationView: View {
                         SectionHeading(title: "The trophy cabinet", caption: store.currentPlayersOnly ? "Current players" : "Every player, past and present")
                         let records = data.championshipRecords(countSharedWins: countSharedWins)
                         ForEach(Array(records.enumerated()), id: \.element.id) { index, record in
-                            ChampionshipRow(record: record)
+                            ChampionshipRow(record: record, trophyColor: Theme.trophyColor(for: record.player, group: data.group))
                             if index < records.count - 1 { Divider() }
                         }
                         Text(countSharedWins
